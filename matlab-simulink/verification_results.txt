@@ -1,0 +1,52 @@
+General PD closed-loop inverted-pendulum verification
+Convention: e = r - theta; u = Kp*e + Kd*de/dt
+
+m = 1 kg
+L = 1 m
+g = 9.81 m/s^2
+Kp = -19.62
+Kd = -4
+
+A =
+   0  1 
+   9.81  0 
+
+B =
+   0 
+  -1 
+
+C =
+   1  0 
+
+D =
+   0 
+
+Acl =
+   0  1 
+  -9.81 -4 
+
+Bcl =
+   0  0 
+   19.62  4 
+
+Ccl =
+   1  0 
+
+Dcl =
+   0  0 
+
+Closed-loop poles:
+  -2 +2.41039415864i
+  -2 -2.41039415864i
+
+Theoretical stability conditions Kp < -m*g and Kd < 0: PASS
+Eigenvalue stability check Re(lambda) < 0: PASS
+Simulation completed with 1007 logged theta samples.
+
+Control-analysis artifacts:
+  nyquist_open_loop.png
+  bode_open_loop.png
+  root_locus_pd.png
+Root-locus parameterization: C(s) = -K*(s+z)
+  K = -Kd = 4
+  z = Kp/Kd = 4.905 rad/s

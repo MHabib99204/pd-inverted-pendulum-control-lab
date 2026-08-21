@@ -1,0 +1,21 @@
+# Browser build and dependency outputs
+interactive-lab/node_modules/
+interactive-lab/.next/
+interactive-lab/.vinext/
+interactive-lab/dist/
+interactive-lab/.wrangler/
+interactive-lab/.env*
+
+# Local publishing metadata
+interactive-lab/.openai/
+
+# MATLAB/Simulink generated caches
+*.slxc
+slprj/
+*.autosave
+*.asv
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
+*.swp
