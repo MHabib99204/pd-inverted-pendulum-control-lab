@@ -2,15 +2,15 @@
 
 This folder contains a real Simulink implementation of
 
-\[
+$$
 \ddot\theta=\frac{g}{L}\theta-\frac{1}{mL}u
-\]
+$$
 
 with the ideal PD controller
 
-\[
+$$
 e=r-\theta, \qquad u=K_p e+K_d\dot e.
-\]
+$$
 
 ## Files
 
@@ -30,47 +30,47 @@ e=r-\theta, \qquad u=K_p e+K_d\dot e.
 
 The plant state is
 
-\[
+$$
 x=\begin{bmatrix}\theta&\dot\theta\end{bmatrix}^{T}, \qquad y=\theta.
-\]
+$$
 
 The open-loop matrices are
 
-\[
+$$
 A=\begin{bmatrix}0&1\\g/L&0\end{bmatrix},\quad
 B=\begin{bmatrix}0\\-1/(mL)\end{bmatrix},\quad
 C=\begin{bmatrix}1&0\end{bmatrix},\quad D=0.
-\]
+$$
 
 For the external input
 
-\[
+$$
 w=\begin{bmatrix}r&\dot r\end{bmatrix}^{T},
-\]
+$$
 
 the closed-loop realization is
 
-\[
+$$
 A_{cl}=\begin{bmatrix}
 0&1\\
 g/L+K_p/(mL)&K_d/(mL)
 \end{bmatrix},
-\]
+$$
 
-\[
+$$
 B_{cl}=\begin{bmatrix}
 0&0\\
 -K_p/(mL)&-K_d/(mL)
 \end{bmatrix},\quad
 C_{cl}=\begin{bmatrix}1&0\end{bmatrix},\quad
 D_{cl}=\begin{bmatrix}0&0\end{bmatrix}.
-\]
+$$
 
 Under the selected sign convention, asymptotic stability requires
 
-\[
+$$
 K_p<-mg,\qquad K_d<0.
-\]
+$$
 
 ## Run it
 

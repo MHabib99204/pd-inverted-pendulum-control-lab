@@ -2,21 +2,21 @@
 
 This repository combines a formal MATLAB/Simulink analysis with an interactive browser visualization of the linearized inverted-pendulum angle dynamics
 
-\[
+$$
 \ddot{\theta}=\frac{g}{L}\theta-\frac{1}{mL}u.
-\]
+$$
 
 The ideal PD controller uses
 
-\[
+$$
 e=r-\theta, \qquad u=K_p e+K_d\dot e.
-\]
+$$
 
 With this sign convention, stabilization of the upright equilibrium requires
 
-\[
+$$
 K_p<-mg, \qquad K_d<0.
-\]
+$$
 
 ## Repository contents
 
@@ -27,35 +27,35 @@ K_p<-mg, \qquad K_d<0.
 
 For
 
-\[
+$$
 x=\begin{bmatrix}\theta&\dot\theta\end{bmatrix}^{T}, \qquad y=\theta,
-\]
+$$
 
 the plant matrices are
 
-\[
+$$
 A=\begin{bmatrix}0&1\\g/L&0\end{bmatrix},\quad
 B=\begin{bmatrix}0\\-1/(mL)\end{bmatrix},\quad
 C=\begin{bmatrix}1&0\end{bmatrix},\quad D=0.
-\]
+$$
 
 For the external input
 
-\[
+$$
 w=\begin{bmatrix}r&\dot r\end{bmatrix}^{T},
-\]
+$$
 
 the closed-loop realization is
 
-\[
+$$
 A_{cl}=\begin{bmatrix}0&1\\g/L+K_p/(mL)&K_d/(mL)\end{bmatrix},
-\]
+$$
 
-\[
+$$
 B_{cl}=\begin{bmatrix}0&0\\-K_p/(mL)&-K_d/(mL)\end{bmatrix},\quad
 C_{cl}=\begin{bmatrix}1&0\end{bmatrix},\quad
 D_{cl}=\begin{bmatrix}0&0\end{bmatrix}.
-\]
+$$
 
 ## Run the interactive lab
 
