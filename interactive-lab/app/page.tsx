@@ -1,14 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type p5 from 'p5';
+import { controller, integrateState, type Parameters, type SimulationState } from '../lib/simulation';
 
-type Parameters = { g: number; L: number; m: number; Kp: number; Kd: number; reference: number; disturbance: number; speed: number };
 type Snapshot = { t: number; theta: number; omega: number; error: number; control: number; disturbance: number; totalForce: number };
-type SimulationState = {
-  t: number; theta: number; omega: number; running: boolean; pulse: number;
-  pulseEndsAt: number; accumulator: number;
-  history: Array<{ t: number; theta: number; omega: number; r: number; u: number }>;
-};
 
 const DEFAULTS: Parameters = { g: 9.81, L: 1, m: 1, Kp: -19.62, Kd: -4, reference: 0, disturbance: 0, speed: 1 };
 const INITIAL_SNAPSHOT: Snapshot = { t: 0, theta: 0.1, omega: 0, error: -0.1, control: 1.962, disturbance: 0, totalForce: 1.962 };
@@ -46,7 +42,7 @@ function ParameterSlider({ label, symbol, value, min, max, step, unit, onChange 
 export default function Home() {
   const sketchHostRef = useRef<HTMLDivElement>(null);
   const paramsRef = useRef<Parameters>(DEFAULTS);
-  const simulationRef = useRef<SimulationState>({ t: 0, theta: 0.1, omega: 0, running: true, pulse: 0, pulseEndsAt: 0, accumulator: 0, history: [] });
+  const simulationRef = useRef<SimulationState>({ t: 0, theta: 0.1, omega: 0, running: true, pulse: 0, pulseEndsAt: 0, accumulator: 0, appliedReference: DEFAULTS.reference, history: [] });
   const p5Ref = useRef<{ remove: () => void } | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -70,7 +66,7 @@ export default function Home() {
   }, []);
 
   const resetSimulation = useCallback(() => {
-    Object.assign(simulationRef.current, { t: 0, theta: 0.1, omega: 0, pulse: 0, pulseEndsAt: 0, accumulator: 0, history: [] });
+    Object.assign(simulationRef.current, { t: 0, theta: 0.1, omega: 0, pulse: 0, pulseEndsAt: 0, accumulator: 0, appliedReference: paramsRef.current.reference, history: [] });
     setSnapshot(INITIAL_SNAPSHOT);
   }, []);
 
@@ -107,35 +103,25 @@ export default function Home() {
 
   useEffect(() => {
     let cancelled = false;
+    const pointerEvents = new AbortController();
     async function mountSketch() {
       if (!sketchHostRef.current || p5Ref.current) return;
       const p5Module = await import('p5');
       if (cancelled || !sketchHostRef.current) return;
       const P5 = p5Module.default;
 
-      const sketch = (p: any) => {
+      const sketch = (p: p5) => {
         let dragging = false;
         let lastUiUpdate = 0;
+        const setLineDash = (segments: number[]) => (p.drawingContext as CanvasRenderingContext2D).setLineDash(segments);
         const getCanvasSize = () => {
           const width = Math.max(680, sketchHostRef.current?.clientWidth ?? 900);
           return { width, height: Math.round(width * 0.56) };
         };
-        const controller = (theta: number, omega: number, q: Parameters) => q.Kp * (q.reference - theta) + q.Kd * (-omega);
-        const derivatives = (theta: number, omega: number, q: Parameters, external: number) => {
-          const control = controller(theta, omega, q);
-          return { thetaDot: omega, omegaDot: (q.g / q.L) * theta - (control + external) / (q.m * q.L) };
-        };
         const integrate = (dt: number) => {
           const s = simulationRef.current;
           const q = paramsRef.current;
-          const external = q.disturbance + (s.t < s.pulseEndsAt ? s.pulse : 0);
-          const k1 = derivatives(s.theta, s.omega, q, external);
-          const k2 = derivatives(s.theta + 0.5 * dt * k1.thetaDot, s.omega + 0.5 * dt * k1.omegaDot, q, external);
-          const k3 = derivatives(s.theta + 0.5 * dt * k2.thetaDot, s.omega + 0.5 * dt * k2.omegaDot, q, external);
-          const k4 = derivatives(s.theta + dt * k3.thetaDot, s.omega + dt * k3.omegaDot, q, external);
-          s.theta += dt * (k1.thetaDot + 2 * k2.thetaDot + 2 * k3.thetaDot + k4.thetaDot) / 6;
-          s.omega += dt * (k1.omegaDot + 2 * k2.omegaDot + 2 * k3.omegaDot + k4.omegaDot) / 6;
-          s.t += dt;
+          integrateState(s, q, dt);
           if (!Number.isFinite(s.theta) || Math.abs(s.theta) > 1000) {
             s.theta = clamp(s.theta || 0, -1000, 1000); s.omega = clamp(s.omega || 0, -1000, 1000); s.running = false; setRunning(false);
           }
@@ -166,7 +152,7 @@ export default function Home() {
           const mapX = (time: number) => x + 12 + ((time - start) / 12) * (w - 24);
           const mapY = (angle: number) => y + h / 2 - (angle / maxAngle) * (h * 0.38);
           p.stroke('#5de1c1'); p.strokeWeight(2.3); p.noFill(); p.beginShape(); history.forEach((v) => p.vertex(mapX(v.t), mapY(v.theta))); p.endShape();
-          p.stroke('#ffb35c'); p.strokeWeight(1.5); p.drawingContext.setLineDash([6, 5]); p.beginShape(); history.forEach((v) => p.vertex(mapX(v.t), mapY(v.r))); p.endShape(); p.drawingContext.setLineDash([]);
+          p.stroke('#ffb35c'); p.strokeWeight(1.5); setLineDash([6, 5]); p.beginShape(); history.forEach((v) => p.vertex(mapX(v.t), mapY(v.r))); p.endShape(); setLineDash([]);
         };
         const drawPhase = (x: number, y: number, w: number, h: number) => {
           const history = simulationRef.current.history;
@@ -183,6 +169,53 @@ export default function Home() {
         p.setup = () => {
           const size = getCanvasSize(); const canvas = p.createCanvas(size.width, size.height); canvas.parent(sketchHostRef.current!);
           p.pixelDensity(Math.min(window.devicePixelRatio || 1, 2)); p.textFont('ui-monospace, SFMono-Regular, Menlo, monospace');
+          const element = canvas.elt as HTMLCanvasElement;
+          let activePointer: number | null = null;
+          const position = (event: PointerEvent) => {
+            const bounds = element.getBoundingClientRect();
+            return { x: (event.clientX - bounds.left) * p.width / bounds.width, y: (event.clientY - bounds.top) * p.height / bounds.height };
+          };
+          const moveBob = ({ x, y }: { x: number; y: number }) => {
+            const sceneWidth = p.width * 0.59;
+            const pivotX = sceneWidth * 0.52;
+            const pivotY = p.height * 0.82 - clamp(sceneWidth * 0.25, 135, 210) * 0.34;
+            simulationRef.current.theta = clamp(Math.atan2(x - pivotX, -(y - pivotY)), -1.25, 1.25);
+            simulationRef.current.omega = 0;
+            simulationRef.current.history = [];
+          };
+          element.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0 || activePointer !== null) return;
+            const point = position(event);
+            const sceneWidth = p.width * 0.59;
+            if (point.x < 0 || point.x >= sceneWidth || point.y < 0 || point.y >= p.height) return;
+            const q = paramsRef.current;
+            const pivotX = sceneWidth * 0.52;
+            const pivotY = p.height * 0.82 - clamp(sceneWidth * 0.25, 135, 210) * 0.34;
+            const rodLength = clamp(p.height * 0.43 * q.L, p.height * 0.24, p.height * 0.52);
+            const angle = clamp(simulationRef.current.theta, -1.25, 1.25);
+            const bobX = pivotX + rodLength * Math.sin(angle);
+            const bobY = pivotY - rodLength * Math.cos(angle);
+            if (Math.hypot(point.x - bobX, point.y - bobY) > (28 + 9 * Math.sqrt(q.m)) / 2 + 8) return;
+            activePointer = event.pointerId;
+            dragging = true;
+            element.setPointerCapture(event.pointerId);
+            moveBob(point);
+            event.preventDefault();
+          }, { signal: pointerEvents.signal });
+          element.addEventListener('pointermove', (event) => {
+            if (event.pointerId !== activePointer) return;
+            moveBob(position(event));
+            event.preventDefault();
+          }, { signal: pointerEvents.signal });
+          const endDrag = (event: PointerEvent) => {
+            if (event.pointerId !== activePointer) return;
+            activePointer = null;
+            dragging = false;
+            if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
+          };
+          element.addEventListener('pointerup', endDrag, { signal: pointerEvents.signal });
+          element.addEventListener('pointercancel', endDrag, { signal: pointerEvents.signal });
+          element.addEventListener('lostpointercapture', endDrag, { signal: pointerEvents.signal });
         };
         p.windowResized = () => { const size = getCanvasSize(); p.resizeCanvas(size.width, size.height); };
 
@@ -212,8 +245,9 @@ export default function Home() {
           p.stroke('#d7e2ef'); p.strokeWeight(6); p.line(pivotX, pivotY, bobX, bobY);
           p.fill('#ffb35c'); p.stroke('#ffe0ad'); p.strokeWeight(2); p.circle(bobX, bobY, 28 + 9 * Math.sqrt(q.m));
           p.fill('#08111f'); p.circle(pivotX, pivotY, 10);
-          p.stroke('#52627a'); p.strokeWeight(1.5); p.drawingContext.setLineDash([5, 5]); p.line(pivotX, pivotY, pivotX, pivotY - rodLength * 0.62); p.drawingContext.setLineDash([]);
-          p.noFill(); p.stroke('#5de1c1'); p.strokeWeight(2); p.arc(pivotX, pivotY, 88, 88, -p.HALF_PI, -p.HALF_PI + displayTheta);
+          p.stroke('#52627a'); p.strokeWeight(1.5); setLineDash([5, 5]); p.line(pivotX, pivotY, pivotX, pivotY - rodLength * 0.62); setLineDash([]);
+          p.noFill(); p.stroke('#5de1c1'); p.strokeWeight(2);
+          if (displayTheta !== 0) p.arc(pivotX, pivotY, 88, 88, -p.HALF_PI + Math.min(0, displayTheta), -p.HALF_PI + Math.max(0, displayTheta));
           p.fill('#5de1c1'); p.noStroke(); p.textSize(14); p.text(`θ ${formatSigned(s.theta, 3)} rad`, pivotX + 17, pivotY - 49);
           drawArrow(pivotX, groundY - cartHeight * 0.52, clamp(totalForce * 22, -sceneWidth * 0.22, sceneWidth * 0.22), '#ff6b63');
           p.fill('#ff8a82'); p.noStroke(); p.textSize(13); p.textAlign(p.CENTER); p.text(`total force ${formatSigned(totalForce, 3)} N`, pivotX, groundY - cartHeight - 13); p.textAlign(p.LEFT);
@@ -223,6 +257,7 @@ export default function Home() {
           p.fill('#d7e2ef'); p.noStroke(); p.textSize(12);
           [`t       ${s.t.toFixed(2)} s`, `x₁ = θ  ${formatSigned(s.theta)} rad`, `x₂ = θ̇ ${formatSigned(s.omega)} rad/s`, `r       ${formatSigned(q.reference)} rad`, `e = r-y ${formatSigned(error)} rad`].forEach((line, i) => p.text(line, 36, 92 + i * 23));
           roundedRect(sceneWidth * 0.47, 70, sceneWidth * 0.48, 132, 12, '#111b2c', '#263653');
+          p.fill('#d7e2ef'); p.noStroke(); p.textSize(12);
           [`u = Kp·e + Kd·ė`, `u       ${formatSigned(control)} N`, `d       ${formatSigned(external)} N`, `u+d     ${formatSigned(totalForce)} N`, `g ${q.g.toFixed(2)}  L ${q.L.toFixed(2)}  m ${q.m.toFixed(2)}`].forEach((line, i) => p.text(line, sceneWidth * 0.47 + 14, 92 + i * 23));
           p.fill(Math.abs(s.theta) <= 0.35 ? '#5de1c1' : '#ffb35c'); p.textSize(11);
           p.text(Math.abs(s.theta) <= 0.35 ? 'inside small-angle region' : 'visual warning: outside small-angle model range', 24, height - 18);
@@ -230,21 +265,11 @@ export default function Home() {
           drawTrace(plotX, 18, plotWidth, height * 0.47 - 24); drawPhase(plotX, height * 0.5, plotWidth, height * 0.47 - 18);
         };
 
-        const updateFromPointer = () => {
-          const sceneWidth = p.width * 0.59; const groundY = p.height * 0.82; const cartWidth = clamp(sceneWidth * 0.25, 135, 210);
-          const pivotX = sceneWidth * 0.52; const pivotY = groundY - cartWidth * 0.34;
-          simulationRef.current.theta = clamp(Math.atan2(p.mouseX - pivotX, -(p.mouseY - pivotY)), -1.25, 1.25);
-          simulationRef.current.omega = 0; simulationRef.current.history = [];
-        };
-        p.mousePressed = () => { if (p.mouseX < p.width * 0.59 && p.mouseY > 0) { dragging = true; updateFromPointer(); return false; } };
-        p.mouseDragged = () => { if (dragging) { updateFromPointer(); return false; } };
-        p.mouseReleased = () => { dragging = false; };
-        p.touchStarted = p.mousePressed; p.touchMoved = p.mouseDragged; p.touchEnded = p.mouseReleased;
       };
       p5Ref.current = new P5(sketch);
     }
     mountSketch();
-    return () => { cancelled = true; p5Ref.current?.remove(); p5Ref.current = null; };
+    return () => { cancelled = true; pointerEvents.abort(); p5Ref.current?.remove(); p5Ref.current = null; };
   }, []);
 
   return (
@@ -284,6 +309,7 @@ export default function Home() {
           <section className="control-section input-section">
             <div className="section-heading"><div><span className="section-number">03</span><h2>Inputs while running</h2></div><span>reference + force</span></div>
             <ParameterSlider label="reference angle" symbol="r" value={params.reference} min={-0.3} max={0.3} step={0.01} unit="rad" onChange={(v) => updateParameter('reference', v)} />
+            <p className="model-note">Reference steps include the ideal PD derivative kick. Its instantaneous force impulse is not shown as a finite force.</p>
             <ParameterSlider label="held disturbance" symbol="d" value={params.disturbance} min={-8} max={8} step={0.1} unit="N" onChange={(v) => updateParameter('disturbance', v)} />
             <div className="pulse-buttons"><button type="button" onClick={() => kick(-6)}>← −6 N pulse</button><button type="button" onClick={() => kick(6)}>+6 N pulse →</button></div>
           </section>
@@ -298,3 +324,4 @@ export default function Home() {
     </main>
   );
 }
+
