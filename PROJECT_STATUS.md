@@ -1,14 +1,15 @@
 # Project implementation and verification status
 
-Reviewed on 2026-11-17. MATLAB Online job/result file transfer is now the default
-workflow; see `matlab-online/README.md`. Its uploadable runner and standalone
-browser package are implemented. The user's signed-in Online session is not
-accessible to this coding environment, so real Online execution remains pending.
-The original desktop bridge remains available as an optional mode.
+Reviewed on 2026-11-18. MATLAB Online job/result file transfer is the default
+workflow; see `matlab-online/README.md`. The user confirms successful Online
+simulation and all four analysis operations. The migration is therefore
+operational according to the user's execution report. The original desktop
+bridge remains available as an optional mode.
 
-The current PD pendulum lab is implemented. The Windows
-Simulink connection has been confirmed by the user; final acceptance of the four
-native MATLAB analysis options remains pending on that installation.
+All 30 automated tests and the Online ZIP integrity/source checks were rechecked
+successfully on this review. The user's generated numerical results and MATLAB
+regression-suite output have not been independently inspected. The shared browser
+available to this coding environment still displays MathWorks sign-in.
 
 ## Implemented
 
@@ -60,32 +61,36 @@ Replay MATLAB result in animation button appeared. This confirms a successful
 application-to-MATLAB/Simulink run on that computer; it is not a report that the
 MATLAB regression suite has been executed.
 
-## Remaining acceptance checks
+## Confirmed by the user in MATLAB Online
 
-The user has signed in to MATLAB Online, but this coding environment cannot access
-that session. The real Online runner, product availability, simulation and four
-analysis jobs still need acceptance in that session. The cloud has no MATLAB
-installation. Consequently,
-the project should be described as implemented with these final MATLAB checks
-pending, rather than fully verified on every execution path.
+The user supplied the completed Online toolbox-check runner's output path. Its
+job ID matches the starter job in the verified Online ZIP. This supports the
+uploaded package and runner being used successfully; the result's product/license
+fields themselves have not been inspected.
 
-1. Follow `matlab-online/README.md` to upload/extract the Online package and run
-   the included toolbox-check job, then import its result into the lab.
-2. Confirm MATLAB/toolbox availability. Plots require Control System Toolbox;
-   the Routh table requires only MATLAB. Simulation requires Simulink.
-3. Run a simulation and each of the four analysis jobs with the default settings,
-   import their results, inspect the labeled axes/table and download a plot.
-   Analysis jobs do not require a preceding simulation.
-4. In MATLAB Online, from the uploaded `matlab-simulink` folder, run:
+On 2026-11-18 the user explicitly confirmed that the Simulink simulation, Bode,
+Nyquist, root locus and Routh-Hurwitz operations all completed successfully in
+MATLAB Online. These are user-confirmed execution results, separate from the
+cloud's fixture-based tests. No new runtime bug was reproduced in this review.
+
+## Remaining independent numerical verification
+
+Successful execution does not alone establish every numerical result or every
+parameter combination. For independent verification, supply the generated
+`.result.json` files and the native MATLAB test report. In MATLAB Online, from
+the uploaded `matlab-simulink` folder, run:
 
 ```matlab
 results = runtests({'tests/test_lab_bridge.m', 'tests/test_lab_analysis.m', 'tests/test_lab_online.m'});
 table(results)
+assert(~isempty(results) && all([results.Passed]), 'Some MATLAB tests failed or were skipped.')
 ```
 
 The MATLAB tests cover regulation against the analytical solution, Routh boundary
-cases, actual native PNG exports, proportional-only and zero controllers. Check
-that required-toolbox tests passed rather than being skipped by an assumption.
+cases, actual native PNG exports, proportional-only and zero controllers, and
+the Online file round trip. Required-toolbox tests must pass rather than be
+skipped by an assumption. The cloud has no installed MATLAB and cannot execute
+these native regressions by itself.
 
 ## Model scope
 
