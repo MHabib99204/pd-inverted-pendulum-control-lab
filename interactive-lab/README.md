@@ -34,6 +34,13 @@ reachable. A hand cursor identifies the areas you can grab. Pointer capture keep
 the drag active when the pointer leaves the canvas; controls and readouts cannot
 initiate a drag.
 
+Use **System block diagram** below Pause/Reset to open the feedback-loop popup.
+It shows the ideal PD controller, disturbance summing junction, signed pendulum
+transfer function, and unity negative feedback, with the current parameter values.
+Close it with the Close button, Escape, or a click outside the popup. Playback
+keeps its current running/paused state. On a narrow screen, scroll the diagram
+sideways to see the complete loop.
+
 ## Checks
 
 ```bash

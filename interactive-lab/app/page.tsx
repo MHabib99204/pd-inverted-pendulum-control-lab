@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type p5 from 'p5';
 import { controller, integrateState, type Parameters, type SimulationState } from '../lib/simulation';
 import { hitsPendulum, MAX_DISPLAY_ANGLE, pendulumGeometry } from '../lib/pendulum-geometry';
+import SystemDiagram from './components/SystemDiagram';
 
 type Snapshot = { t: number; theta: number; omega: number; error: number; control: number; disturbance: number; totalForce: number };
 
@@ -290,6 +291,7 @@ export default function Home() {
 
         <aside className="control-panel">
           <div className="control-actions"><button type="button" className="primary-action" onClick={toggleRunning}>{running ? 'Pause simulation' : 'Resume simulation'}</button><button type="button" onClick={resetSimulation}>Reset</button></div>
+          <SystemDiagram parameters={params} />
           <section className="control-section">
             <div className="section-heading"><div><span className="section-number">01</span><h2>Physical parameters</h2></div><span>change live</span></div>
             <ParameterSlider label="gravity" symbol="g" value={params.g} min={1} max={20} step={0.1} unit="m/s²" onChange={(v) => updateParameter('g', v)} />
