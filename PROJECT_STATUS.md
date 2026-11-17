@@ -1,15 +1,17 @@
 # Project implementation and verification status
 
 Reviewed on 2026-11-18. MATLAB Online job/result file transfer is the default
-workflow; see `matlab-online/README.md`. The user confirms successful Online
-simulation and all four analysis operations. The migration is therefore
-operational according to the user's execution report. The original desktop
-bridge remains available as an optional mode.
+workflow; see `matlab-online/README.md`. Uploaded native evidence has now been
+inspected: MATLAB Online R2026b Update 2 reports installed/licensed Simulink and
+Control System Toolbox, and all seven shipped MATLAB tests pass with zero failures
+or incomplete/skipped results. The actual toolbox JSON also passes the production
+Online importer contract. See [the inspection report](verification/matlab-online-2026-11-18.md)
+and [native test CSV](verification/matlab-online-2026-11-18.csv).
 
-All 30 automated tests and the Online ZIP integrity/source checks were rechecked
-successfully on this review. The user's generated numerical results and MATLAB
-regression-suite output have not been independently inspected. The shared browser
-available to this coding environment still displays MathWorks sign-in.
+The migration and covered regression cases are verified by this supplied evidence.
+The cloud's 30 automated tests and Online ZIP checks also pass. The original desktop
+bridge remains available as an optional mode. Detailed saved-run samples and
+per-analysis plots were not directly inspected; see the scope limits below.
 
 ## Implemented
 
@@ -61,36 +63,43 @@ Replay MATLAB result in animation button appeared. This confirms a successful
 application-to-MATLAB/Simulink run on that computer; it is not a report that the
 MATLAB regression suite has been executed.
 
-## Confirmed by the user in MATLAB Online
+## Native MATLAB Online evidence inspected
 
-The user supplied the completed Online toolbox-check runner's output path. Its
-job ID matches the starter job in the verified Online ZIP. This supports the
-uploaded package and runner being used successfully; the result's product/license
-fields themselves have not been inspected.
+The user supplied `online-results-review.zip`. Its toolbox job ID matches the
+starter job in the verified Online package. The JSON passes the real browser/server
+contract validator and reports MATLAB R2026b Update 2, Simulink 26.2 and Control
+System Toolbox 26.2, with both add-on products installed and licensed.
 
-On 2026-11-18 the user explicitly confirmed that the Simulink simulation, Bode,
-Nyquist, root locus and Routh-Hurwitz operations all completed successfully in
-MATLAB Online. These are user-confirmed execution results, separate from the
-cloud's fixture-based tests. No new runtime bug was reproduced in this review.
+The uploaded native MATLAB CSV contains all seven test names from the shipped
+suite: 7 passed, 0 failed and 0 incomplete, in 125.409 seconds. It covers numerical
+Simulink regulation against the analytical solution, Routh boundary cases, native
+PNG exports, proportional-only/zero controllers, the Online round trip and unknown
+operation rejection. See `verification/` for the report and original CSV.
 
-## Remaining independent numerical verification
+The user also reports successful simulation and all four analysis operations in
+their Online workflow. The browser available to this coding environment still
+shows sign-in; verification here used the uploaded evidence instead.
 
-Successful execution does not alone establish every numerical result or every
-parameter combination. For independent verification, supply the generated
-`.result.json` files and the native MATLAB test report. In MATLAB Online, from
-the uploaded `matlab-simulink` folder, run:
+## Inspection limits and optional deeper verification
+
+The ZIP has no per-analysis JSON/PNG outputs or simulation JSON with plain samples.
+Its saved `labSimOutput` variable is an MCOS `Simulink.SimulationOutput` object;
+the installed SciPy reader cannot decode its logged numeric arrays. The native
+regression report is passing, but the specific saved MAT trace was not independently
+compared sample by sample. Supplying plain CSV logs or the Online runner's simulation
+`.result.json` would enable that additional comparison. No code defect was found
+from the supplied evidence, and no runtime change was needed.
+
+The native suite can be repeated in MATLAB Online from the `matlab-simulink` folder:
 
 ```matlab
-results = runtests({'tests/test_lab_bridge.m', 'tests/test_lab_analysis.m', 'tests/test_lab_online.m'});
+results = runtests('tests');
 table(results)
 assert(~isempty(results) && all([results.Passed]), 'Some MATLAB tests failed or were skipped.')
 ```
 
-The MATLAB tests cover regulation against the analytical solution, Routh boundary
-cases, actual native PNG exports, proportional-only and zero controllers, and
-the Online file round trip. Required-toolbox tests must pass rather than be
-skipped by an assumption. The cloud has no installed MATLAB and cannot execute
-these native regressions by itself.
+Passing the suite verifies its covered cases; it does not certify every possible
+parameter combination, browser or future bonus model.
 
 ## Model scope
 

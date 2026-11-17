@@ -1,0 +1,8 @@
+Name,Passed,Failed,Incomplete,Duration,Details
+test_lab_analysis/testRouthStabilityAndBoundaryCases,1,0,0,0.251088,
+test_lab_analysis/testRouthRequestNeedsNoControlToolboxOrSimulink,1,0,0,0.117239,
+test_lab_analysis/testNativePlotExports,1,0,0,78.85264,
+test_lab_analysis/testProportionalOnlyAndZeroControllers,1,0,0,32.929189,
+test_lab_bridge/testActualSimulinkRegulation,1,0,0,12.999424,
+test_lab_online/testOnlineRouthRoundTrip,1,0,0,0.240217,
+test_lab_online/testUnknownOperationsCannotExecute,1,0,0,0.019148,
