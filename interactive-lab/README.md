@@ -43,6 +43,15 @@ sideways to see the complete loop.
 
 ## Connect installed MATLAB on Windows
 
+The app now defaults to **MATLAB Online · file transfer**. Use `pnpm export:online`
+for a self-contained browser app and the uploadable MATLAB scripts; see
+[MATLAB Online instructions](../matlab-online/README.md). Its buttons download
+captured jobs, which run in your signed-in Online session. Load the exported
+result to view the analysis or optionally replay the logged simulation.
+
+For the original desktop connection, select **MATLAB environment → Desktop
+MATLAB · local bridge** in the diagram popup, then follow the steps below.
+
 The diagram popup also contains **Check MATLAB & toolboxes**, **Run Simulink**,
 and a returned-response plot with **Replay MATLAB result in animation**.
 Use the exported local bridge on the computer where MATLAB is installed:

@@ -71,6 +71,14 @@ body:has(.system-diagram[open]) { overflow:hidden; }
 .diagram-footer { margin:16px 0 0; color:var(--muted); font-size:11px; line-height:1.6; }
 .diagram-scroll-hint { display:none; color:var(--muted); font-size:11px; }
 .matlab-panel { margin-top:18px; padding:18px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
+.matlab-connection { margin-top:20px; }
+.matlab-environment { display:flex; flex-wrap:wrap; align-items:center; gap:12px; color:var(--ink); font-size:13px; }
+.matlab-environment select { max-width:100%; min-width:0; padding:10px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--surface-2); font:inherit; }
+.matlab-online-steps { padding-left:20px; color:#c4cee0; font-size:12px; line-height:1.8; }
+.matlab-online-steps li { margin:8px 0; }
+.matlab-online-steps code { color:var(--mint); overflow-wrap:anywhere; }
+.matlab-panel a { color:var(--mint); }
+.online-job-summary { overflow-wrap:anywhere; }
 .matlab-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
 .matlab-heading h3 { margin:0; font-size:18px; font-weight:500; }
 .matlab-panel p { color:#aebbd0; font-size:12px; line-height:1.6; }

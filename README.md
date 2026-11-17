@@ -1,6 +1,8 @@
 # PD Inverted-Pendulum Control Lab
 
-The interactive lab and Windows MATLAB bridge are implemented. See
+The interactive lab supports MATLAB Online through job/result file transfer,
+with the original Windows bridge available as an optional desktop mode. See
+[MATLAB Online setup](matlab-online/README.md) and
 [project verification status](PROJECT_STATUS.md) for completed checks and the
 remaining licensed-MATLAB analysis acceptance tests.
 
@@ -77,6 +79,11 @@ pnpm dev
 ```
 
 Then open the local URL shown in the terminal, normally `http://localhost:3000`.
+
+For a self-contained app using your MATLAB Online session, run `pnpm export:online`
+from `interactive-lab`. Open the exported `release/matlab-online-lab/index.html`
+and follow its job download → MATLAB Online run → result load steps. Users of
+the exported app need no Node.js, CMD window or Windows MATLAB installation.
 
 ## Run the MATLAB/Simulink model
 

@@ -19,6 +19,7 @@ interactive-lab/.matlab-export-*/
 slprj/
 *.autosave
 *.asv
+matlab-simulink/online-results/
 
 # Editor and operating-system files
 .DS_Store

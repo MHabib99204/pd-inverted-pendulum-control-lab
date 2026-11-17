@@ -138,6 +138,58 @@ export function validateMatlabCapabilities(value: unknown): MatlabCapabilities {
   return { matlabVersion: root.matlabVersion, release: root.release, simulink: product(root.simulink), controlSystemToolbox: product(root.controlSystemToolbox) };
 }
 
+export type MatlabOperation = 'check' | 'simulate' | 'analyze';
+export type MatlabParameterSource = 'current' | 'last-simulation';
+type OnlineJobMetadata = {
+  schemaVersion: 1; workflow: 'matlab-online'; jobId: string; createdAt: string;
+  parameterSource: MatlabParameterSource;
+};
+export type MatlabOnlineJob = OnlineJobMetadata & (
+  { operation: 'check'; request: Record<string, never> } |
+  { operation: 'simulate'; request: MatlabRequest } |
+  { operation: 'analyze'; request: MatlabAnalysisRequest }
+);
+export type MatlabOnlineResponse = {
+  schemaVersion: 1; workflow: 'matlab-online'; job: MatlabOnlineJob;
+  result: MatlabCapabilities | MatlabResult | MatlabAnalysis;
+};
+export const MAX_ONLINE_RESULT_BYTES = 2_500_000;
+
+export function validateMatlabOnlineJob(value: unknown): MatlabOnlineJob {
+  const root = object(value);
+  if (root.schemaVersion !== 1 || root.workflow !== 'matlab-online') throw new Error('This is not a MATLAB Online lab job.');
+  if (typeof root.jobId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(root.jobId)) throw new Error('Invalid MATLAB Online job ID.');
+  if (typeof root.createdAt !== 'string' || root.createdAt.length > 40 || !Number.isFinite(Date.parse(root.createdAt))) throw new Error('Invalid job creation time.');
+  if (root.parameterSource !== 'current' && root.parameterSource !== 'last-simulation') throw new Error('Invalid analysis parameter source.');
+  const metadata: OnlineJobMetadata = { schemaVersion: 1, workflow: 'matlab-online', jobId: root.jobId, createdAt: root.createdAt, parameterSource: root.parameterSource };
+  if (root.operation === 'check') { object(root.request); return { ...metadata, operation: 'check', request: {} }; }
+  if (root.operation === 'simulate') return { ...metadata, operation: 'simulate', request: validateMatlabRequest(root.request) };
+  if (root.operation === 'analyze') return { ...metadata, operation: 'analyze', request: validateMatlabAnalysisRequest(root.request) };
+  throw new Error('Unsupported MATLAB Online operation.');
+}
+
+export function makeMatlabOnlineJob(operation: MatlabOperation, request: unknown, parameterSource: MatlabParameterSource): MatlabOnlineJob {
+  return validateMatlabOnlineJob({ schemaVersion: 1, workflow: 'matlab-online', jobId: crypto.randomUUID(), createdAt: new Date().toISOString(), operation, request, parameterSource });
+}
+
+export function validateMatlabOnlineResponse(value: unknown): MatlabOnlineResponse {
+  const root = object(value);
+  if (root.schemaVersion !== 1 || root.workflow !== 'matlab-online' || !root.job || !('result' in root)) throw new Error('Choose the .result.json file produced by pendulum_lab_online, not the job file.');
+  const job = validateMatlabOnlineJob(root.job);
+  let result: MatlabOnlineResponse['result'];
+  let returnedRequest: MatlabRequest | MatlabAnalysisRequest | undefined;
+  if (job.operation === 'check') result = validateMatlabCapabilities(root.result);
+  else if (job.operation === 'simulate') {
+    result = validateMatlabResult(root.result);
+    returnedRequest = validateMatlabRequest(result);
+  } else {
+    result = validateMatlabAnalysis(root.result);
+    returnedRequest = validateMatlabAnalysisRequest(result);
+  }
+  if (returnedRequest && JSON.stringify(returnedRequest) !== JSON.stringify(job.request)) throw new Error('The returned MATLAB result does not match its captured job settings.');
+  return { schemaVersion: 1, workflow: 'matlab-online', job, result };
+}
+
 export function sampleMatlabResult(result: MatlabResult, time: number): MatlabSample {
   const samples = result.samples;
   const t = Math.min(result.duration, Math.max(0, time));

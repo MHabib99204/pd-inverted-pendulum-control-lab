@@ -16,6 +16,8 @@ displays them and can download them.
 4. Open **http://127.0.0.1:8765/** in Chrome or Edge on that same computer.
 5. Open **System block diagram → Check MATLAB & toolboxes**. This starts MATLAB
    in batch mode and reports installed products and license availability.
+   The app defaults to MATLAB Online; select **MATLAB environment → Desktop
+   MATLAB · local bridge** first to use this desktop connection.
 6. Click **Run Simulink**, wait for completion, then **Replay MATLAB result in
    animation**. The animation's source label changes to MATLAB/Simulink replay.
    Alternatively, choose any analysis button without a simulation first.
