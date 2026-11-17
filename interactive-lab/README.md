@@ -26,8 +26,13 @@ not represent the instantaneous derivative impulse as a finite force. While
 paused, reference steps wait until playback resumes. Reset initializes the state
 at the selected reference without adding a new reference step.
 
-Drag the bob itself to reposition it. Pointer capture keeps the drag active when
-the pointer leaves the canvas; controls and readouts cannot initiate a drag.
+Drag either the orange mass or the pendulum rod to set the angle. While held,
+the simulation follows your pointer and sets angular velocity to zero. On release,
+it continues from that state if playback was running, or stays paused if paused.
+The mass and rod are kept below the readout panels so they remain visible and
+reachable. A hand cursor identifies the areas you can grab. Pointer capture keeps
+the drag active when the pointer leaves the canvas; controls and readouts cannot
+initiate a drag.
 
 ## Checks
 

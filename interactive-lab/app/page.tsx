@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type p5 from 'p5';
 import { controller, integrateState, type Parameters, type SimulationState } from '../lib/simulation';
+import { hitsPendulum, MAX_DISPLAY_ANGLE, pendulumGeometry } from '../lib/pendulum-geometry';
 
 type Snapshot = { t: number; theta: number; omega: number; error: number; control: number; disturbance: number; totalForce: number };
 
@@ -116,7 +117,7 @@ export default function Home() {
         const setLineDash = (segments: number[]) => (p.drawingContext as CanvasRenderingContext2D).setLineDash(segments);
         const getCanvasSize = () => {
           const width = Math.max(680, sketchHostRef.current?.clientWidth ?? 900);
-          return { width, height: Math.round(width * 0.56) };
+          return { width, height: Math.max(560, Math.round(width * 0.56)) };
         };
         const integrate = (dt: number) => {
           const s = simulationRef.current;
@@ -175,34 +176,29 @@ export default function Home() {
             const bounds = element.getBoundingClientRect();
             return { x: (event.clientX - bounds.left) * p.width / bounds.width, y: (event.clientY - bounds.top) * p.height / bounds.height };
           };
+          const currentGeometry = () => pendulumGeometry(p.width, p.height, paramsRef.current.L, paramsRef.current.m, simulationRef.current.theta);
           const moveBob = ({ x, y }: { x: number; y: number }) => {
-            const sceneWidth = p.width * 0.59;
-            const pivotX = sceneWidth * 0.52;
-            const pivotY = p.height * 0.82 - clamp(sceneWidth * 0.25, 135, 210) * 0.34;
-            simulationRef.current.theta = clamp(Math.atan2(x - pivotX, -(y - pivotY)), -1.25, 1.25);
+            const { pivotX, pivotY } = currentGeometry();
+            simulationRef.current.theta = clamp(Math.atan2(x - pivotX, -(y - pivotY)), -MAX_DISPLAY_ANGLE, MAX_DISPLAY_ANGLE);
             simulationRef.current.omega = 0;
             simulationRef.current.history = [];
           };
           element.addEventListener('pointerdown', (event) => {
             if (event.button !== 0 || activePointer !== null) return;
             const point = position(event);
-            const sceneWidth = p.width * 0.59;
-            if (point.x < 0 || point.x >= sceneWidth || point.y < 0 || point.y >= p.height) return;
-            const q = paramsRef.current;
-            const pivotX = sceneWidth * 0.52;
-            const pivotY = p.height * 0.82 - clamp(sceneWidth * 0.25, 135, 210) * 0.34;
-            const rodLength = clamp(p.height * 0.43 * q.L, p.height * 0.24, p.height * 0.52);
-            const angle = clamp(simulationRef.current.theta, -1.25, 1.25);
-            const bobX = pivotX + rodLength * Math.sin(angle);
-            const bobY = pivotY - rodLength * Math.cos(angle);
-            if (Math.hypot(point.x - bobX, point.y - bobY) > (28 + 9 * Math.sqrt(q.m)) / 2 + 8) return;
+            if (!hitsPendulum(point, currentGeometry())) return;
             activePointer = event.pointerId;
             dragging = true;
+            element.style.cursor = 'grabbing';
             element.setPointerCapture(event.pointerId);
             moveBob(point);
             event.preventDefault();
           }, { signal: pointerEvents.signal });
           element.addEventListener('pointermove', (event) => {
+            if (activePointer === null) {
+              element.style.cursor = hitsPendulum(position(event), currentGeometry()) ? 'grab' : 'default';
+              return;
+            }
             if (event.pointerId !== activePointer) return;
             moveBob(position(event));
             event.preventDefault();
@@ -211,6 +207,7 @@ export default function Home() {
             if (event.pointerId !== activePointer) return;
             activePointer = null;
             dragging = false;
+            element.style.cursor = hitsPendulum(position(event), currentGeometry()) ? 'grab' : 'default';
             if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
           };
           element.addEventListener('pointerup', endDrag, { signal: pointerEvents.signal });
@@ -236,23 +233,21 @@ export default function Home() {
           p.stroke('#15243a'); p.strokeWeight(1);
           for (let gx = 0; gx < sceneWidth; gx += 42) p.line(gx, 0, gx, height);
           for (let gy = 0; gy < height; gy += 42) p.line(0, gy, sceneWidth, gy);
-          const groundY = height * 0.82; const pivotX = sceneWidth * 0.52; const cartWidth = clamp(sceneWidth * 0.25, 135, 210); const cartHeight = cartWidth * 0.34; const pivotY = groundY - cartHeight;
-          const rodLength = clamp(height * 0.43 * q.L, height * 0.24, height * 0.52); const displayTheta = clamp(s.theta, -1.25, 1.25);
-          const bobX = pivotX + rodLength * Math.sin(displayTheta); const bobY = pivotY - rodLength * Math.cos(displayTheta);
+          const { groundY, pivotX, pivotY, cartWidth, cartHeight, rodLength, bobRadius, displayTheta, bobX, bobY } = pendulumGeometry(width, height, q.L, q.m, s.theta);
           p.stroke('#8291a8'); p.strokeWeight(2); p.line(24, groundY + 18, sceneWidth - 24, groundY + 18);
           p.fill('#1c3655'); p.stroke('#5b84b5'); p.strokeWeight(2); p.rect(pivotX - cartWidth / 2, groundY - cartHeight, cartWidth, cartHeight, 8);
           p.fill('#0b1019'); p.stroke('#8aa0bd'); p.circle(pivotX - cartWidth * 0.3, groundY + 14, 30); p.circle(pivotX + cartWidth * 0.3, groundY + 14, 30);
           p.stroke('#d7e2ef'); p.strokeWeight(6); p.line(pivotX, pivotY, bobX, bobY);
-          p.fill('#ffb35c'); p.stroke('#ffe0ad'); p.strokeWeight(2); p.circle(bobX, bobY, 28 + 9 * Math.sqrt(q.m));
+          p.fill('#ffb35c'); p.stroke('#ffe0ad'); p.strokeWeight(2); p.circle(bobX, bobY, 2 * bobRadius);
           p.fill('#08111f'); p.circle(pivotX, pivotY, 10);
           p.stroke('#52627a'); p.strokeWeight(1.5); setLineDash([5, 5]); p.line(pivotX, pivotY, pivotX, pivotY - rodLength * 0.62); setLineDash([]);
           p.noFill(); p.stroke('#5de1c1'); p.strokeWeight(2);
-          if (displayTheta !== 0) p.arc(pivotX, pivotY, 88, 88, -p.HALF_PI + Math.min(0, displayTheta), -p.HALF_PI + Math.max(0, displayTheta));
+          if (Math.abs(displayTheta) > 1e-4) p.arc(pivotX, pivotY, 88, 88, -p.HALF_PI + Math.min(0, displayTheta), -p.HALF_PI + Math.max(0, displayTheta));
           p.fill('#5de1c1'); p.noStroke(); p.textSize(14); p.text(`θ ${formatSigned(s.theta, 3)} rad`, pivotX + 17, pivotY - 49);
           drawArrow(pivotX, groundY - cartHeight * 0.52, clamp(totalForce * 22, -sceneWidth * 0.22, sceneWidth * 0.22), '#ff6b63');
           p.fill('#ff8a82'); p.noStroke(); p.textSize(13); p.textAlign(p.CENTER); p.text(`total force ${formatSigned(totalForce, 3)} N`, pivotX, groundY - cartHeight - 13); p.textAlign(p.LEFT);
-          p.fill('#d7e2ef'); p.noStroke(); p.textSize(17); p.text('PD inverted-pendulum state laboratory', 24, 31);
-          p.fill('#8394ad'); p.textSize(12); p.text('drag the bob · change parameters live · apply force while running', 24, 51);
+          p.fill('#d7e2ef'); p.noStroke(); p.textSize(17); p.text('PD inverted-pendulum state lab', 24, 31);
+          p.fill('#8394ad'); p.textSize(12); p.text('drag mass/rod · live controls · force pulses', 24, 51);
           roundedRect(22, 70, sceneWidth * 0.44, 132, 12, '#111b2c', '#263653');
           p.fill('#d7e2ef'); p.noStroke(); p.textSize(12);
           [`t       ${s.t.toFixed(2)} s`, `x₁ = θ  ${formatSigned(s.theta)} rad`, `x₂ = θ̇ ${formatSigned(s.omega)} rad/s`, `r       ${formatSigned(q.reference)} rad`, `e = r-y ${formatSigned(error)} rad`].forEach((line, i) => p.text(line, 36, 92 + i * 23));
