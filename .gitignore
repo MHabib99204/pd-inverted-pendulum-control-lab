@@ -9,6 +9,10 @@ interactive-lab/.env*
 # Local publishing metadata
 interactive-lab/.openai/
 
+# Generated portable releases and temporary build entries
+release/
+interactive-lab/.matlab-export-*/
+
 # MATLAB/Simulink generated caches
 *.slxc
 slprj/
@@ -19,3 +23,4 @@ slprj/
 .DS_Store
 Thumbs.db
 *.swp
+

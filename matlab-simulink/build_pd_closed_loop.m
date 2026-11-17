@@ -1,4 +1,4 @@
-function modelPath = build_pd_closed_loop()
+function modelPath = build_pd_closed_loop(outputDirectory)
 %BUILD_PD_CLOSED_LOOP Create the general PD closed-loop Simulink model.
 %
 % Plant:
@@ -12,8 +12,14 @@ function modelPath = build_pd_closed_loop()
 % this convention satisfy Kp < -m*g and Kd < 0.
 
     scriptDir = fileparts(mfilename('fullpath'));
+    if nargin < 1
+        outputDirectory = scriptDir;
+    end
+    if ~isfolder(outputDirectory)
+        error('PendulumLab:OutputDirectory', 'The model output directory does not exist.');
+    end
     modelName = 'pd_inverted_pendulum_closed_loop';
-    modelPath = fullfile(scriptDir, [modelName '.slx']);
+    modelPath = fullfile(outputDirectory, [modelName '.slx']);
 
     if bdIsLoaded(modelName)
         close_system(modelName, 0);
@@ -137,3 +143,4 @@ function modelPath = build_pd_closed_loop()
 
     fprintf('Created: %s\n', modelPath);
 end
+

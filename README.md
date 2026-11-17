@@ -22,6 +22,10 @@ $$
 
 - `interactive-lab/`: interactive real-time browser simulation. Change `g`, `L`, `m`, `Kp`, `Kd`, the reference, disturbance, and playback speed while it runs; drag the pendulum bob; apply force pulses; inspect the states, force, phase portrait, and live traces; or record the animation.
 - `matlab-simulink/`: the `.slx` model, reproducible model-building and analysis scripts, state-space verification, Nyquist/Bode/root-locus plots, and a labeled MP4 demonstration.
+- `matlab-bridge/`: a local Windows bridge that checks installed MATLAB/toolboxes,
+  runs the Simulink model with the lab's selected initial state and parameters,
+  and returns logged signals for labeled replay. See its README for setup and
+  the remaining licensed-MATLAB verification step.
 
 ## State-space model
 
@@ -87,3 +91,4 @@ See `matlab-simulink/README.md` for the default parameters and file-by-file deta
 ## Notes
 
 The model intentionally uses the assignment's ideal derivative controller. In a physical system, the derivative term is normally filtered and actuator saturation, sensor noise, cart travel, and the full nonlinear pendulum dynamics should be included.
+

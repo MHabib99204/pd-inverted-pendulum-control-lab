@@ -41,6 +41,25 @@ Close it with the Close button, Escape, or a click outside the popup. Playback
 keeps its current running/paused state. On a narrow screen, scroll the diagram
 sideways to see the complete loop.
 
+## Connect installed MATLAB on Windows
+
+The diagram popup also contains **Check MATLAB & toolboxes**, **Run Simulink**,
+and a returned-response plot with **Replay MATLAB result in animation**.
+Use the exported local bridge on the computer where MATLAB is installed:
+
+```bash
+pnpm export:matlab
+```
+
+Then open `release/matlab-lab/Start MATLAB Lab.cmd` on Windows and browse to
+`http://127.0.0.1:8765/`. See [the bridge instructions](../matlab-bridge/README.md).
+The cloud dev server and standalone HTML alone cannot reach Windows MATLAB.
+
+The first bridge operation is a batch simulation with a fixed reference and held
+disturbance. Replay displays the returned MATLAB signals and is labeled separately
+from the browser simulation. Changing physical/controller parameters, dragging or
+applying a pulse exits replay; run Simulink again to get a new MATLAB result.
+
 ## Checks
 
 ```bash

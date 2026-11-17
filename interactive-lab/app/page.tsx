@@ -5,6 +5,7 @@ import type p5 from 'p5';
 import { controller, integrateState, type Parameters, type SimulationState } from '../lib/simulation';
 import { hitsPendulum, MAX_DISPLAY_ANGLE, pendulumGeometry } from '../lib/pendulum-geometry';
 import SystemDiagram from './components/SystemDiagram';
+import { sampleMatlabResult, type MatlabResult } from '../lib/matlab-contract';
 
 type Snapshot = { t: number; theta: number; omega: number; error: number; control: number; disturbance: number; totalForce: number };
 
@@ -48,34 +49,58 @@ export default function Home() {
   const p5Ref = useRef<{ remove: () => void } | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const matlabReplayRef = useRef<MatlabResult | null>(null);
 
   const [params, setParams] = useState(DEFAULTS);
   const [snapshot, setSnapshot] = useState(INITIAL_SNAPSHOT);
   const [running, setRunning] = useState(true);
   const [recording, setRecording] = useState(false);
+  const [simulationSource, setSimulationSource] = useState<'browser' | 'matlab'>('browser');
 
   useEffect(() => { paramsRef.current = params; }, [params]);
   const poles = useMemo(() => calculatePoles(params), [params]);
   const smallAngle = Math.abs(snapshot.theta) <= 0.35;
 
-  const updateParameter = useCallback((key: keyof Parameters, value: number) => {
-    setParams((current) => ({ ...current, [key]: value }));
+  const resumeBrowser = useCallback(() => {
+    matlabReplayRef.current = null;
+    setSimulationSource('browser');
   }, []);
 
+  const replayMatlab = useCallback((result: MatlabResult) => {
+    const first = result.samples[0];
+    const next = { ...paramsRef.current, ...result.parameters };
+    paramsRef.current = next; setParams(next);
+    matlabReplayRef.current = result;
+    Object.assign(simulationRef.current, { t: 0, theta: first.theta, omega: first.omega, running: true, pulse: 0, pulseEndsAt: 0, accumulator: 0, appliedReference: next.reference, history: [] });
+    setRunning(true); setSimulationSource('matlab');
+    requestAnimationFrame(() => sketchHostRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, []);
+
+  const updateParameter = useCallback((key: keyof Parameters, value: number) => {
+    if (key !== 'speed') resumeBrowser();
+    setParams((current) => ({ ...current, [key]: value }));
+  }, [resumeBrowser]);
+
   const toggleRunning = useCallback(() => {
+    if (matlabReplayRef.current && simulationRef.current.t >= matlabReplayRef.current.duration) {
+      const first = matlabReplayRef.current.samples[0];
+      Object.assign(simulationRef.current, { t: 0, theta: first.theta, omega: first.omega, accumulator: 0, history: [] });
+    }
     simulationRef.current.running = !simulationRef.current.running;
     setRunning(simulationRef.current.running);
   }, []);
 
   const resetSimulation = useCallback(() => {
+    resumeBrowser();
     Object.assign(simulationRef.current, { t: 0, theta: 0.1, omega: 0, pulse: 0, pulseEndsAt: 0, accumulator: 0, appliedReference: paramsRef.current.reference, history: [] });
     setSnapshot(INITIAL_SNAPSHOT);
-  }, []);
+  }, [resumeBrowser]);
 
   const kick = useCallback((force: number) => {
+    resumeBrowser();
     simulationRef.current.pulse = force;
     simulationRef.current.pulseEndsAt = simulationRef.current.t + 0.22;
-  }, []);
+  }, [resumeBrowser]);
 
   const toggleRecording = useCallback(() => {
     if (recording && recorderRef.current) {
@@ -188,6 +213,7 @@ export default function Home() {
             if (event.button !== 0 || activePointer !== null) return;
             const point = position(event);
             if (!hitsPendulum(point, currentGeometry())) return;
+            resumeBrowser();
             activePointer = event.pointerId;
             dragging = true;
             element.style.cursor = 'grabbing';
@@ -220,12 +246,24 @@ export default function Home() {
         p.draw = () => {
           const s = simulationRef.current; const q = paramsRef.current;
           if (s.running && !dragging) {
-            s.accumulator += Math.min(p.deltaTime / 1000, 0.05) * q.speed;
-            const dt = 1 / 240;
-            while (s.accumulator >= dt) { integrate(dt); s.accumulator -= dt; }
+            const elapsed = Math.min(p.deltaTime / 1000, 0.05) * q.speed;
+            if (matlabReplayRef.current) {
+              const sample = sampleMatlabResult(matlabReplayRef.current, s.t + elapsed);
+              Object.assign(s, { t: sample.t, theta: sample.theta, omega: sample.omega });
+              if (!s.history.length || s.t - s.history[s.history.length - 1].t >= 1 / 45) {
+                s.history.push({ t: s.t, theta: s.theta, omega: s.omega, r: sample.reference, u: sample.control });
+                while (s.history.length > 2 && s.history[0].t < s.t - 12) s.history.shift();
+              }
+              if (s.t >= matlabReplayRef.current.duration) { s.running = false; setRunning(false); }
+            } else {
+              s.accumulator += elapsed;
+              const dt = 1 / 240;
+              while (s.accumulator >= dt) { integrate(dt); s.accumulator -= dt; }
+            }
           }
-          const external = q.disturbance + (s.t < s.pulseEndsAt ? s.pulse : 0);
-          const control = controller(s.theta, s.omega, q); const totalForce = control + external; const error = q.reference - s.theta;
+          const replay = matlabReplayRef.current ? sampleMatlabResult(matlabReplayRef.current, s.t) : null;
+          const external = replay?.disturbance ?? q.disturbance + (s.t < s.pulseEndsAt ? s.pulse : 0);
+          const control = replay?.control ?? controller(s.theta, s.omega, q); const totalForce = control + external; const error = q.reference - s.theta;
           if (p.millis() - lastUiUpdate > 80) {
             lastUiUpdate = p.millis(); setSnapshot({ t: s.t, theta: s.theta, omega: s.omega, error, control, disturbance: external, totalForce });
           }
@@ -266,7 +304,7 @@ export default function Home() {
     }
     mountSketch();
     return () => { cancelled = true; pointerEvents.abort(); p5Ref.current?.remove(); p5Ref.current = null; };
-  }, []);
+  }, [resumeBrowser]);
 
   return (
     <main className="lab-shell">
@@ -287,11 +325,12 @@ export default function Home() {
             <div><span>external d</span><strong>{formatSigned(snapshot.disturbance)} N</strong></div>
             <div><span>model region</span><strong className={smallAngle ? 'good-value' : 'warn-value'}>{smallAngle ? 'small angle' : 'outside range'}</strong></div>
           </div>
+          <div className="simulation-source"><span>{simulationSource === 'matlab' ? 'Source: MATLAB/Simulink result replay' : 'Source: browser simulation'}</span>{simulationSource === 'matlab' && <button type="button" onClick={resumeBrowser}>Return to browser simulation</button>}</div>
         </div>
 
         <aside className="control-panel">
           <div className="control-actions"><button type="button" className="primary-action" onClick={toggleRunning}>{running ? 'Pause simulation' : 'Resume simulation'}</button><button type="button" onClick={resetSimulation}>Reset</button></div>
-          <SystemDiagram parameters={params} />
+          <SystemDiagram parameters={params} initialState={{ theta: snapshot.theta, omega: snapshot.omega }} onReplay={replayMatlab} />
           <section className="control-section">
             <div className="section-heading"><div><span className="section-number">01</span><h2>Physical parameters</h2></div><span>change live</span></div>
             <ParameterSlider label="gravity" symbol="g" value={params.g} min={1} max={20} step={0.1} unit="m/s²" onChange={(v) => updateParameter('g', v)} />
