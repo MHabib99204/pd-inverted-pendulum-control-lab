@@ -1,9 +1,11 @@
 # Windows MATLAB / Simulink bridge
 
-This first connection sends the lab's current parameters and initial angle/angular
+This connection sends the lab's current parameters and initial angle/angular
 velocity to **installed MATLAB**, runs a temporary copy of the real Simulink
 model, returns logged signals as JSON, and replays them in the animation.
-It does not replace MATLAB with a browser solver for that run.
+It also offers independent MATLAB Bode, Nyquist, root-locus and Routh–Hurwitz
+analyses. MATLAB computes the results and exports the plot PNGs; the browser
+displays them and can download them.
 
 ## Run the exported Windows bundle
 
@@ -16,13 +18,18 @@ It does not replace MATLAB with a browser solver for that run.
    in batch mode and reports installed products and license availability.
 6. Click **Run Simulink**, wait for completion, then **Replay MATLAB result in
    animation**. The animation's source label changes to MATLAB/Simulink replay.
+   Alternatively, choose any analysis button without a simulation first.
+
+When updating an existing installation, close its bridge terminal first, extract
+the complete new ZIP, and start the launcher from the new folder. Refresh the app.
 
 The cloud workspace and a downloaded HTML preview cannot directly execute a
 Windows MATLAB installation. Use the address printed by the local launcher.
 
-MATLAB and Simulink are required for this operation. Control System Toolbox is
-reported for future Nyquist/root-locus features; those buttons are not implemented
-in this first connection. Launch MATLAB normally once first if it still needs
+Simulation needs MATLAB and Simulink. Bode, Nyquist and root locus need MATLAB
+and Control System Toolbox, but do not need Simulink. The Routh table needs only
+MATLAB. Plotting uses `tiledlayout` and `exportgraphics` (MATLAB R2020a or newer).
+Launch MATLAB normally once first if it still needs
 activation or a university/network license sign-in.
 
 The bridge detects MATLAB on PATH or under `C:\Program Files\MATLAB\R20xx*`.
@@ -36,6 +43,17 @@ node --experimental-strip-types matlab-bridge/server.mjs
 Run the command from the extracted bundle's root. The version above is an example,
 not a claim about the installed release. The bridge binds only to `127.0.0.1` and
 accepts browser requests from its own origin. Stop it with Ctrl+C.
+
+### Windows temporary-folder locks (EBUSY)
+
+An `EBUSY ... rmdir ... Temp\pendulum-matlab-*` error is a temporary-job cleanup
+failure, not a toolbox-license diagnosis. MATLAB helpers or another Windows
+process may briefly retain a folder handle after the batch process exits.
+The bridge retries removal for up to about three seconds. If the folder stays
+locked, it prints a cleanup warning in the terminal and preserves the validated
+MATLAB result or the original MATLAB error. Further requests remain available.
+The retained folder can be deleted later when unlocked; no unrelated MATLAB
+processes are terminated to force cleanup.
 
 ## Build from the source repository
 
@@ -71,6 +89,36 @@ does not expose the MATLAB API.
 - One MATLAB batch process runs at a time. Each operation has a three-minute
   timeout. Unstable gains can cause numerical divergence and a reported run failure.
 
+## Independent analysis options
+
+Open **System block diagram → MATLAB analysis** and choose:
+
+| Option | Axes and interpretation |
+| --- | --- |
+| Bode gain / phase | Logarithmic angular frequency ω in rad/s, gain in dB above, phase in degrees below. Evaluated on s=jω. |
+| Plot Nyquist | Re[L(jω)] versus Im[L(jω)], both frequency branches, direction arrows and the critical point −1+j0. Frequency varies along the curve. |
+| Plot root locus | s=σ+jω plane: real part σ in 1/s and imaginary part ω in rad/s. Varies a nonnegative multiplier α on the entire selected PD controller. Red markers show α=1. |
+| Routh–Hurwitz table | Full second-order characteristic polynomial, Routh array, first-column signs, RHP/imaginary-axis pole counts and boundary-case explanation. |
+
+The **Analyze** dropdown uses current app parameters or the parameters captured
+by the last successful Simulink run. Each result labels its source and gains.
+ω min/max apply to Bode and Nyquist; α max applies to root locus. All plots can
+be viewed at full size and downloaded as MATLAB-exported PNGs.
+
+Frequency plots use the open loop `L(s)=C(s)G(s)`, with
+`G(s)=-1/(m*L*s^2-m*g)` and `C(s)=Kd*s+Kp`. The reference transfer is
+`T(s)=L(s)/(1+L(s))`. The table and stability labels use the full polynomial
+`Δ(s)=m*L*s^2-Kd*s-(m*g+Kp)`, retaining internal modes even with cancellation.
+Reference, disturbance and the initial state do not change this linear model's
+frequency response or characteristic polynomial.
+
+The Nyquist drawing is a finite frequency sweep, not an automatic encirclement
+count or a complete contour around singularities. The root locus is also a finite
+α sweep, not an assertion that all branches fit inside the image. A zero controller
+has undefined Bode phase and no nontrivial root locus; these cases are explicit.
+The Routh implementation handles zero rows, simple origin poles and the double
+origin pole (angle drift in this state model) without classifying them as stable.
+
 ## Verification and its limit
 
 The Node/API and browser tests use explicitly labeled **test fixtures** because
@@ -84,8 +132,12 @@ On the licensed Windows installation, run this actual Simulink regression:
 cd matlab-simulink
 results = runtests('tests/test_lab_bridge.m');
 table(results)
+analysisResults = runtests('tests/test_lab_analysis.m');
+table(analysisResults)
 ```
 
-It compares the exported regulation response and angular velocity against the
-analytical solution. Completing that test and the first successful app run is the
-remaining installation-dependent validation.
+The simulation test compares regulation and angular velocity with the analytical
+solution. The analysis tests check actual native PNG exports, proportional-only
+and zero controllers, plus stable, unstable and boundary-case Routh tables.
+The new analysis scripts still need execution on the licensed Windows installation;
+cloud fixture tests cannot substitute for that validation.

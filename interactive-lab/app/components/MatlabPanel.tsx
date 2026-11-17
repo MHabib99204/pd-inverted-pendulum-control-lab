@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import type { Parameters } from '../../lib/simulation';
-import { validateMatlabCapabilities, validateMatlabResult, type MatlabCapabilities, type MatlabRequest, type MatlabResult } from '../../lib/matlab-contract';
+import { validateMatlabAnalysis, validateMatlabAnalysisRequest, validateMatlabCapabilities, validateMatlabResult, type AnalysisKind, type MatlabAnalysis, type MatlabCapabilities, type MatlabRequest, type MatlabResult } from '../../lib/matlab-contract';
+import MatlabAnalysisView from './MatlabAnalysisView';
 
 type Props = { parameters: Parameters; initialState: { theta: number; omega: number }; onReplay: (result: MatlabResult) => void };
 
-async function post(operation: 'check' | 'simulate', input: unknown) {
+async function post(operation: 'check' | 'simulate' | 'analyze', input: unknown) {
   if (!['http:', 'https:'].includes(window.location.protocol)) throw new Error('Open this lab through the Windows MATLAB launcher to connect to your installed MATLAB. The standalone HTML has no MATLAB connection.');
   const response = await fetch(`/api/matlab/${operation}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
   if (response.status === 404 || !response.headers.get('content-type')?.includes('application/json')) throw new Error('The MATLAB bridge is not running at this address. Start the Windows launcher and open http://127.0.0.1:8765/ on the same Windows computer as MATLAB.');
@@ -30,20 +31,33 @@ function ResponsePlot({ result }: { result: MatlabResult }) {
 }
 
 export default function MatlabPanel({ parameters, initialState, onReplay }: Props) {
-  const [busy, setBusy] = useState<'check' | 'simulate' | null>(null);
+  const [busy, setBusy] = useState<'check' | 'simulate' | AnalysisKind | null>(null);
   const [capabilities, setCapabilities] = useState<MatlabCapabilities | null>(null);
   const [result, setResult] = useState<MatlabResult | null>(null);
   const [error, setError] = useState('');
-  const run = async (operation: 'check' | 'simulate') => {
+  const [analysis, setAnalysis] = useState<{ data: MatlabAnalysis; sourceLabel: string } | null>(null);
+  const [analysisTarget, setAnalysisTarget] = useState<'current' | 'simulation'>('current');
+  const [frequencyMin, setFrequencyMin] = useState('0.01');
+  const [frequencyMax, setFrequencyMax] = useState('1000');
+  const [gainMax, setGainMax] = useState('10');
+  const run = async (operation: 'check' | 'simulate' | AnalysisKind) => {
     if (busy) return;
     setBusy(operation); setError('');
     try {
       if (operation === 'check') setCapabilities(validateMatlabCapabilities(await post('check', {})));
-      else {
-        setResult(null);
+      else if (operation === 'simulate') {
+        setResult(null); setAnalysisTarget('current');
         const { g, L, m, Kp, Kd, reference, disturbance } = parameters;
         const request: MatlabRequest = { schemaVersion: 1, parameters: { g, L, m, Kp, Kd, reference, disturbance }, initialState: { ...initialState }, duration: 10, sampleTime: .01 };
         setResult(validateMatlabResult(await post('simulate', request)));
+      } else {
+        setAnalysis(null);
+        const q = analysisTarget === 'simulation' && result ? result.parameters : parameters;
+        const { g, L, m, Kp, Kd, reference, disturbance } = q;
+        const frequencyPlot = operation === 'bode' || operation === 'nyquist';
+        const request = validateMatlabAnalysisRequest({ schemaVersion: 1, analysis: operation, parameters: { g, L, m, Kp, Kd, reference, disturbance }, frequency: frequencyPlot ? { min: Number(frequencyMin), max: Number(frequencyMax) } : { min: .01, max: 1000 }, gainMax: operation === 'root-locus' ? Number(gainMax) : 10 });
+        const sourceLabel = analysisTarget === 'simulation' && result ? 'Last Simulink run settings' : 'Current settings when requested';
+        setAnalysis({ data: validateMatlabAnalysis(await post('analyze', request)), sourceLabel });
       }
     } catch (value) { setError(value instanceof Error ? value.message : 'MATLAB connection failed.'); }
     finally { setBusy(null); }
@@ -51,11 +65,19 @@ export default function MatlabPanel({ parameters, initialState, onReplay }: Prop
   return (
     <section className="matlab-panel" aria-labelledby="matlab-panel-title">
       <div className="matlab-heading"><div><span className="eyebrow">Connect your installed MATLAB</span><h3 id="matlab-panel-title">MATLAB / Simulink</h3></div><span className="matlab-source-tag">Windows local bridge</span></div>
-      <p>Run the Simulink model from the current angle, angular velocity, and parameters. Each run covers 10 seconds with a constant reference and held disturbance; it does not include later mouse movements or force pulses.</p>
+      <p>Choose a time simulation or an independent MATLAB analysis. Bode, Nyquist, root locus and the Routh–Hurwitz table do not require running Simulink first.</p>
+      <p>Simulink runs cover 10 seconds from the current state with a constant reference and held disturbance; they do not include later mouse movements or force pulses.</p>
       <p>Initial state now: θ = {initialState.theta.toFixed(4)} rad · θ̇ = {initialState.omega.toFixed(4)} rad/s. For a clear first test, pause the animation and press Reset before running Simulink.</p>
       <div className="matlab-actions"><button type="button" disabled={busy !== null} onClick={() => run('check')}>Check MATLAB &amp; toolboxes</button><button type="button" className="primary-action" disabled={busy !== null} onClick={() => run('simulate')}>Run Simulink</button></div>
-      <p className="matlab-progress" role="status">{busy ? `${busy === 'check' ? 'Checking MATLAB and licenses' : 'Running the Simulink model'}… MATLAB startup may take a minute.` : capabilities ? `MATLAB ${capabilities.release} · Simulink ${capabilities.simulink.installed && capabilities.simulink.licensed ? 'available' : 'unavailable'} · Control System Toolbox ${capabilities.controlSystemToolbox.installed && capabilities.controlSystemToolbox.licensed ? 'available' : 'unavailable (needed for later analysis tools)'}` : 'Connection is not checked. Use the Windows launcher on the computer where MATLAB is installed.'}</p>
+      <fieldset className="matlab-analysis-controls" disabled={busy !== null}><legend>MATLAB analysis · no simulation needed</legend>
+        <label className="analysis-target">Analyze <select aria-label="Analysis parameter source" value={analysisTarget} onChange={event => setAnalysisTarget(event.target.value as 'current' | 'simulation')}><option value="current">Current app settings</option><option value="simulation" disabled={!result}>Last Simulink run settings</option></select></label>
+        <div className="analysis-range"><label>ω min (rad/s)<input type="number" min="0.000001" max="1000000" step="any" value={frequencyMin} onChange={event => setFrequencyMin(event.target.value)} /></label><label>ω max (rad/s)<input type="number" min="0.000001" max="1000000" step="any" value={frequencyMax} onChange={event => setFrequencyMax(event.target.value)} /></label><label>Root-locus α max<input type="number" min="1" max="10000" step="any" value={gainMax} onChange={event => setGainMax(event.target.value)} /></label></div>
+        <div className="analysis-option-buttons"><button type="button" onClick={() => run('bode')}>Bode gain / phase</button><button type="button" onClick={() => run('nyquist')}>Plot Nyquist</button><button type="button" onClick={() => run('root-locus')}>Plot root locus</button><button type="button" onClick={() => run('routh')}>Routh–Hurwitz table</button></div>
+        <p>Frequency range applies to Bode/Nyquist. Root locus varies the multiplier α on the selected PD controller; α = 1 is your setting. Plots need Control System Toolbox; the Routh table only needs MATLAB.</p>
+      </fieldset>
+      <p className="matlab-progress" role="status">{busy ? `${busy === 'check' ? 'Checking MATLAB and licenses' : busy === 'simulate' ? 'Running the Simulink model' : `Calculating ${busy} in MATLAB`}… MATLAB startup may take a minute.` : capabilities ? `MATLAB ${capabilities.release} · Simulink ${capabilities.simulink.installed && capabilities.simulink.licensed ? 'available' : 'unavailable'} · Control System Toolbox ${capabilities.controlSystemToolbox.installed && capabilities.controlSystemToolbox.licensed ? 'available' : 'unavailable (required for frequency plots and root locus)'}` : 'Connection is not checked. Use the Windows launcher on the computer where MATLAB is installed.'}</p>
       {error && <p className="matlab-error" role="alert">{error}</p>}
+      {analysis && <MatlabAnalysisView result={analysis.data} sourceLabel={analysis.sourceLabel} />}
       {result && <div className="matlab-result">
         <h4>MATLAB/Simulink result · {result.release}</h4>
         <p>Initial θ = {result.initialState.theta.toFixed(4)} rad · θ̇ = {result.initialState.omega.toFixed(4)} rad/s · Kp = {result.parameters.Kp} · Kd = {result.parameters.Kd}</p>

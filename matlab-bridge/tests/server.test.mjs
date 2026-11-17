@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once, EventEmitter } from 'node:events';
 import { request as httpRequest } from 'node:http';
 import { PassThrough } from 'node:stream';
-import { stat, writeFile } from 'node:fs/promises';
+import { rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createBridge, findMatlabExecutable, executeMatlab } from '../server.mjs';
 
@@ -28,6 +28,29 @@ test('bridge passes validated parameters to its MATLAB adapter and returns the l
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), result);
     assert.deepEqual(received, { operation: 'simulate', value: request });
+  });
+});
+
+test('Routh analysis runs independently of Simulink and rejects invalid requests or output', async () => {
+  const calls = [];
+  const input = { schemaVersion: 1, analysis: 'routh', parameters: request.parameters, frequency: { min: .01, max: 1000 }, gainMax: 10 };
+  let invalidOutput = false;
+  await start({ executeMatlab: async (operation, value) => {
+    calls.push({ operation, value });
+    return { ...value, engine: invalidOutput ? 'browser' : 'MATLAB', release: 'TEST FIXTURE', title: 'Routh', axisDescription: 'Rows',
+      transferFunctions: { plant: 'G', controller: 'C', loop: 'L', closedLoop: 'T' }, poles: [{ real: -2, imag: 2.41 }, { real: -2, imag: -2.41 }],
+      routh: { coefficients: [1, 4, 9.81], rows: [[1, 9.81], [4, 0], [9.81, 0]], firstColumn: [1, 4, 9.81], signChanges: 0, rightHalfPlanePoles: 0, imaginaryAxisPoles: 0, status: 'stable', notes: [] } };
+  } }, async base => {
+    const analyze = body => fetch(base + '/api/matlab/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const response = await analyze(input);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).analysis, 'routh');
+    assert.deepEqual(calls, [{ operation: 'analyze', value: input }]);
+    assert.equal((await analyze({ ...input, analysis: 'execute' })).status, 400);
+    assert.equal((await analyze({ ...input, frequency: { min: 2, max: 1 } })).status, 400);
+    assert.equal(calls.length, 1);
+    invalidOutput = true;
+    assert.equal((await analyze(input)).status, 503);
   });
 });
 
@@ -94,4 +117,62 @@ test('batch adapter uses fixed MATLAB function arguments, JSON files and isolate
   assert.match(invocation.args.at(-1), /pendulum_lab_run\('/);
   assert.equal(invocation.executable, '/verified/MATLAB/bin/matlab');
   await assert.rejects(stat(invocation.options.cwd), { code: 'ENOENT' });
+});
+
+// Simulate a Windows filesystem lock without requiring Windows or MATLAB.
+// This adapter only creates test output; production never substitutes fixtures.
+function batchFixture(value, { fail = false } = {}) {
+  return (_executable, args) => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.kill = () => {};
+    queueMicrotask(async () => {
+      try {
+        if (fail) {
+          child.stderr.write('ACTUAL TEST MATLAB ERROR: Simulink license unavailable');
+          child.emit('close', 1);
+        } else {
+          const match = args.at(-1).match(/,'((?:[^']|'')*)'\);$/);
+          await writeFile(match[1].replaceAll("''", "'"), JSON.stringify(value));
+          child.emit('close', 0);
+        }
+      } catch (error) { child.emit('error', error); }
+    });
+    return child;
+  };
+}
+
+test('locked temporary folder does not reject toolbox results or leave the API busy', async t => {
+  const jobs = [];
+  const cleanupOptions = [];
+  t.after(async () => { for (const job of jobs) await rm(job, { recursive: true, force: true }); });
+  const capabilities = { matlabVersion: 'TEST FIXTURE', release: 'TEST FIXTURE', simulink: { installed: true, licensed: true, version: 'fixture' }, controlSystemToolbox: { installed: true, licensed: true, version: 'fixture' } };
+  await start({ executeMatlab: (operation, value) => executeMatlab(operation, value, {
+    findExecutable: async () => '/verified/MATLAB/bin/matlab',
+    spawn: batchFixture(capabilities),
+    removeJob: async (job, options) => {
+      jobs.push(job);
+      cleanupOptions.push(options);
+      throw Object.assign(new Error('TEST Windows directory lock'), { code: 'EBUSY' });
+    },
+  }) }, async base => {
+    for (let index = 0; index < 2; index++) {
+      const response = await fetch(base + '/api/matlab/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), capabilities);
+    }
+    assert.equal((await (await fetch(base + '/api/matlab/status')).json()).busy, false);
+    assert.equal(jobs.length, 2);
+    for (const options of cleanupOptions) assert.deepEqual(options, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+});
+
+test('a cleanup lock preserves MATLAB failures and rejects invalid MATLAB output', async t => {
+  const jobs = [];
+  t.after(async () => { for (const job of jobs) await rm(job, { recursive: true, force: true }); });
+  const options = {
+    findExecutable: async () => '/verified/MATLAB/bin/matlab',
+    removeJob: async job => { jobs.push(job); throw Object.assign(new Error('TEST Windows lock'), { code: 'EBUSY' }); },
+  };
+  await assert.rejects(executeMatlab('simulate', request, { ...options, spawn: batchFixture(null, { fail: true }) }), /MATLAB could not complete the operation.*Simulink license unavailable/);
+  await assert.rejects(executeMatlab('simulate', request, { ...options, spawn: batchFixture({ ...result, engine: 'browser' }) }), /not a MATLAB\/Simulink result/);
 });

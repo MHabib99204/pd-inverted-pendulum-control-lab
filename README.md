@@ -1,5 +1,9 @@
 # PD Inverted-Pendulum Control Lab
 
+The interactive lab and Windows MATLAB bridge are implemented. See
+[project verification status](PROJECT_STATUS.md) for completed checks and the
+remaining licensed-MATLAB analysis acceptance tests.
+
 This repository combines a formal MATLAB/Simulink analysis with an interactive browser visualization of the linearized inverted-pendulum angle dynamics
 
 $$
@@ -24,8 +28,9 @@ $$
 - `matlab-simulink/`: the `.slx` model, reproducible model-building and analysis scripts, state-space verification, Nyquist/Bode/root-locus plots, and a labeled MP4 demonstration.
 - `matlab-bridge/`: a local Windows bridge that checks installed MATLAB/toolboxes,
   runs the Simulink model with the lab's selected initial state and parameters,
-  and returns logged signals for labeled replay. See its README for setup and
-  the remaining licensed-MATLAB verification step.
+  and returns logged signals for labeled replay. It also runs independent native
+  MATLAB Bode, Nyquist, root-locus and Routh–Hurwitz analyses. See its README for
+  setup and the remaining licensed-MATLAB verification step.
 
 ## State-space model
 
@@ -87,6 +92,11 @@ open_system('pd_inverted_pendulum_closed_loop.slx')
 ```
 
 See `matlab-simulink/README.md` for the default parameters and file-by-file details.
+
+For the interactive Windows connection, see [MATLAB bridge setup](matlab-bridge/README.md).
+The block-diagram popup can run Simulink and replay its response, or independently
+request native MATLAB Bode gain/phase, Nyquist, root-locus plots and a Routh–Hurwitz
+table. The analysis buttons do not require a prior time simulation.
 
 ## Notes
 

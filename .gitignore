@@ -5,6 +5,7 @@ interactive-lab/.vinext/
 interactive-lab/dist/
 interactive-lab/.wrangler/
 interactive-lab/.env*
+interactive-lab/*.tsbuildinfo
 
 # Local publishing metadata
 interactive-lab/.openai/

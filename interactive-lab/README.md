@@ -60,6 +60,15 @@ disturbance. Replay displays the returned MATLAB signals and is labeled separate
 from the browser simulation. Changing physical/controller parameters, dragging or
 applying a pulse exits replay; run Simulink again to get a new MATLAB result.
 
+The same popup has independent **Bode gain / phase**, **Plot Nyquist**, **Plot root
+locus**, and **Routh–Hurwitz table** buttons. Choose current settings or the last
+successful Simulink run's settings. MATLAB exports the plots, including axis
+ticks and units, as downloadable PNGs. Bode uses ω in rad/s; Nyquist uses the
+complex loop-response plane; root locus uses the s=σ+jω plane. Root locus sweeps
+a multiplier α on both selected PD gains, with α=1 marking the current controller.
+Plots require Control System Toolbox; the Routh table requires only MATLAB.
+See the bridge instructions for frequency/gain ranges and boundary-case handling.
+
 ## Checks
 
 ```bash

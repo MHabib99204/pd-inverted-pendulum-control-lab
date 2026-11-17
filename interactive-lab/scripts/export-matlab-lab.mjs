@@ -26,6 +26,8 @@ try {
     'interactive-lab/lib/matlab-contract.ts', 'interactive-lab/lib/simulation.ts',
     'matlab-simulink/build_pd_closed_loop.m', 'matlab-simulink/pendulum_lab_capabilities.m',
     'matlab-simulink/pendulum_lab_run.m', 'matlab-simulink/tests/test_lab_bridge.m',
+    'matlab-simulink/pendulum_lab_analyze.m', 'matlab-simulink/pendulum_lab_routh.m',
+    'matlab-simulink/tests/test_lab_analysis.m',
   ];
   for (const file of files) {
     await mkdir(path.dirname(path.join(output, file)), { recursive: true });
@@ -35,13 +37,20 @@ try {
   await writeFile(path.join(output, 'Start MATLAB Lab.cmd'), '@echo off\r\ncall "%~dp0matlab-bridge\\start-windows.cmd"\r\n');
   await writeFile(path.join(output, 'START-HERE.txt'), [
     'PD Pendulum — Windows MATLAB bridge', '',
+    'UPDATING: Close the old bridge terminal before starting this version.', '',
     '1. Extract the entire ZIP on the Windows computer where MATLAB is installed.',
     '2. Install Node.js 22.13 or newer if it is not already installed. No npm install is needed for this bundle.',
     '3. Double-click Start MATLAB Lab.cmd and keep its terminal window open.',
     '4. Open http://127.0.0.1:8765/ in Chrome or Edge ON THAT WINDOWS COMPUTER.',
     '5. Open System block diagram, then click Check MATLAB & toolboxes.',
-    '6. Click Run Simulink. After it completes, click Replay MATLAB result in animation.', '',
-    'MATLAB and Simulink licenses are required. Control System Toolbox is checked for future analysis; it is not required for this first simulation.',
+    '6. Choose Bode gain / phase, Plot Nyquist, Plot root locus, or Routh-Hurwitz table.',
+    '   These analyses do not require running Simulink first.',
+    '7. Optionally Run Simulink, then Replay MATLAB result in animation.',
+    '   The Analyze dropdown can also use the last Simulink run settings.', '',
+    'Simulation needs MATLAB + Simulink. Bode/Nyquist/root locus need MATLAB + Control System Toolbox.',
+    'The Routh-Hurwitz table only needs MATLAB.',
+    'Bode frequency is omega (rad/s); Nyquist axes are Re/Im L(j*omega).',
+    'Root locus is in the s=sigma+j*omega plane, sweeping a multiplier alpha on the selected PD gains.',
     'This is a batch-run/replay connection, not a live continuously stepped Simulink session.',
     'MATLAB may take a minute to start. Runs hold the selected reference and disturbance constant.',
     'The current cloud chat cannot execute or verify your Windows MATLAB installation.', '',

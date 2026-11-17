@@ -26,21 +26,86 @@ const number = (value: unknown, name: string, min: number, max: number) => {
   return value;
 };
 
-export function validateMatlabRequest(value: unknown): MatlabRequest {
-  const root = object(value);
-  if (root.schemaVersion !== 1) throw new Error('Unsupported MATLAB request format.');
-  const q = object(root.parameters);
-  const state = object(root.initialState);
+function validateParameters(value: unknown): MatlabParameters {
+  const q = object(value);
   return {
-    schemaVersion: 1,
-    parameters: {
       g: number(q.g, 'g', 1, 20), L: number(q.L, 'L', .25, 2.5), m: number(q.m, 'm', .2, 5),
       Kp: number(q.Kp, 'Kp', -60, 20), Kd: number(q.Kd, 'Kd', -15, 8),
       reference: number(q.reference, 'reference', -.3, .3), disturbance: number(q.disturbance, 'disturbance', -8, 8),
-    },
+  };
+}
+
+export function validateMatlabRequest(value: unknown): MatlabRequest {
+  const root = object(value);
+  if (root.schemaVersion !== 1) throw new Error('Unsupported MATLAB request format.');
+  const state = object(root.initialState);
+  return {
+    schemaVersion: 1, parameters: validateParameters(root.parameters),
     initialState: { theta: number(state.theta, 'initial angle', -1000, 1000), omega: number(state.omega, 'initial angular velocity', -1000, 1000) },
     duration: number(root.duration, 'duration', .25, 20), sampleTime: number(root.sampleTime, 'sample interval', .005, .05),
   };
+}
+
+export const ANALYSIS_KINDS = ['bode', 'nyquist', 'root-locus', 'routh'] as const;
+export type AnalysisKind = typeof ANALYSIS_KINDS[number];
+export type MatlabAnalysisRequest = {
+  schemaVersion: 1; parameters: MatlabParameters; analysis: AnalysisKind;
+  frequency: { min: number; max: number }; gainMax: number;
+};
+export type RouthResult = {
+  coefficients: number[]; rows: number[][]; firstColumn: number[];
+  signChanges: number; rightHalfPlanePoles: number; imaginaryAxisPoles: number;
+  status: 'stable' | 'marginal' | 'unstable'; notes: string[];
+};
+export type MatlabAnalysis = MatlabAnalysisRequest & {
+  engine: 'MATLAB'; release: string; title: string; axisDescription: string;
+  transferFunctions: { plant: string; controller: string; loop: string; closedLoop: string };
+  poles: Array<{ real: number; imag: number }>; routh: RouthResult;
+  image?: { mime: 'image/png'; base64: string };
+};
+
+export function validateMatlabAnalysisRequest(value: unknown): MatlabAnalysisRequest {
+  const root = object(value), frequency = object(root.frequency);
+  if (root.schemaVersion !== 1 || !ANALYSIS_KINDS.includes(root.analysis as AnalysisKind)) throw new Error('Unsupported MATLAB analysis.');
+  const min = number(frequency.min, 'minimum frequency', 1e-6, 1e6);
+  const max = number(frequency.max, 'maximum frequency', 1e-6, 1e6);
+  if (min >= max) throw new Error('The maximum frequency must exceed the minimum frequency.');
+  return { schemaVersion: 1, parameters: validateParameters(root.parameters), analysis: root.analysis as AnalysisKind, frequency: { min, max }, gainMax: number(root.gainMax, 'maximum gain multiplier', 1, 10000) };
+}
+
+export function validateMatlabAnalysis(value: unknown): MatlabAnalysis {
+  const root = object(value), request = validateMatlabAnalysisRequest(root);
+  const text = (value: unknown) => {
+    if (typeof value !== 'string' || value.length > 3000) throw new Error('Invalid MATLAB analysis text.');
+    return value;
+  };
+  if (root.engine !== 'MATLAB') throw new Error('The response is not a MATLAB analysis.');
+  const tf = object(root.transferFunctions), rh = object(root.routh);
+  const vector = (value: unknown, length: number) => {
+    if (!Array.isArray(value) || value.length !== length) throw new Error('Invalid Routh–Hurwitz array.');
+    return value.map(x => number(x, 'Routh coefficient', -1e100, 1e100));
+  };
+  if (!Array.isArray(rh.rows) || rh.rows.length !== 3 || !Array.isArray(rh.notes) || rh.notes.length > 12) throw new Error('Invalid Routh–Hurwitz result.');
+  if (!['stable', 'marginal', 'unstable'].includes(String(rh.status))) throw new Error('Invalid stability classification.');
+  const count = (value: unknown) => {
+    const n = number(value, 'pole count', 0, 2);
+    if (!Number.isInteger(n)) throw new Error('Pole counts must be integers.');
+    return n;
+  };
+  const rows = rh.rows.map(row => vector(row, 2)), firstColumn = vector(rh.firstColumn, 3);
+  if (firstColumn.some((x, i) => x !== rows[i][0])) throw new Error('Routh first column does not match its table.');
+  const routh: RouthResult = { coefficients: vector(rh.coefficients, 3), rows, firstColumn, signChanges: count(rh.signChanges), rightHalfPlanePoles: count(rh.rightHalfPlanePoles), imaginaryAxisPoles: count(rh.imaginaryAxisPoles), status: rh.status as RouthResult['status'], notes: rh.notes.map(text) };
+  if (routh.signChanges !== routh.rightHalfPlanePoles || routh.rightHalfPlanePoles + routh.imaginaryAxisPoles > 2) throw new Error('Inconsistent Routh pole counts.');
+  if (routh.status === 'stable' && (routh.rightHalfPlanePoles || routh.imaginaryAxisPoles)) throw new Error('Stability classification contradicts the returned pole counts.');
+  if (!Array.isArray(root.poles) || root.poles.length !== 2) throw new Error('Invalid closed-loop poles.');
+  const poles = root.poles.map(value => { const p = object(value); return { real: number(p.real, 'pole real part', -1e100, 1e100), imag: number(p.imag, 'pole imaginary part', -1e100, 1e100) }; });
+  let image: MatlabAnalysis['image'];
+  if (request.analysis !== 'routh') {
+    const raw = object(root.image);
+    if (raw.mime !== 'image/png' || typeof raw.base64 !== 'string' || raw.base64.length > 1_800_000 || !/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(raw.base64)) throw new Error('Invalid MATLAB plot image.');
+    image = { mime: 'image/png', base64: raw.base64 };
+  }
+  return { ...request, engine: 'MATLAB', release: text(root.release), title: text(root.title), axisDescription: text(root.axisDescription), transferFunctions: { plant: text(tf.plant), controller: text(tf.controller), loop: text(tf.loop), closedLoop: text(tf.closedLoop) }, poles, routh, ...(image ? { image } : {}) };
 }
 
 export function validateMatlabResult(value: unknown): MatlabResult {

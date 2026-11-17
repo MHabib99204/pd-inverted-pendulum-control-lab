@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { validateMatlabCapabilities, validateMatlabRequest, validateMatlabResult } from '../interactive-lab/lib/matlab-contract.ts';
+import { validateMatlabAnalysis, validateMatlabAnalysisRequest, validateMatlabCapabilities, validateMatlabRequest, validateMatlabResult } from '../interactive-lab/lib/matlab-contract.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const isFile = async (p) => { try { return (await stat(p)).isFile(); } catch { return false; } };
@@ -36,7 +36,7 @@ export async function findMatlabExecutable(configured = process.env.MATLAB_EXECU
 const matlabQuote = (value) => `'${value.replaceAll("'", "''")}'`;
 
 export async function executeMatlab(operation, request, options = {}) {
-  const functions = { check: 'pendulum_lab_capabilities', simulate: 'pendulum_lab_run' };
+  const functions = { check: 'pendulum_lab_capabilities', simulate: 'pendulum_lab_run', analyze: 'pendulum_lab_analyze' };
   if (!Object.hasOwn(functions, operation)) throw new Error('Unsupported MATLAB operation.');
   const executable = await (options.findExecutable || findMatlabExecutable)();
   if (!executable) throw new Error('MATLAB was not found. Set MATLAB_EXECUTABLE to the full path of bin/matlab.exe and restart the launcher.');
@@ -67,8 +67,18 @@ export async function executeMatlab(operation, request, options = {}) {
     const contents = await readFile(output, 'utf8');
     if (Buffer.byteLength(contents) > 2_000_000) throw new Error('MATLAB returned an oversized result.');
     const result = JSON.parse(contents);
-    return operation === 'simulate' ? validateMatlabResult(result) : validateMatlabCapabilities(result);
-  } finally { await rm(job, { recursive: true, force: true }); }
+    return operation === 'simulate' ? validateMatlabResult(result) : operation === 'analyze' ? validateMatlabAnalysis(result) : validateMatlabCapabilities(result);
+  } finally {
+    try {
+      // Windows may retain a directory handle briefly after MATLAB exits.
+      // Node retries transient EBUSY/EPERM/ENOTEMPTY errors for recursive rm.
+      await (options.removeJob || rm)(job, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (error) {
+      // Cleanup must never replace a validated result or the real MATLAB error.
+      // Leave only this job's temporary files; do not kill unrelated processes.
+      console.warn(`MATLAB temporary folder cleanup deferred (${error.code || 'cleanup error'}): ${job}. Windows still may have a file open. The MATLAB result/error is preserved. You can remove this folder later when it is no longer locked.`);
+    }
+  }
 }
 
 function json(response, status, value) {
@@ -108,7 +118,7 @@ export function createBridge(options = {}) {
       catch (error) { json(response, 503, { error: error.message }); }
       return;
     }
-    const operation = request.url === '/api/matlab/check' ? 'check' : request.url === '/api/matlab/simulate' ? 'simulate' : null;
+    const operation = request.url === '/api/matlab/check' ? 'check' : request.url === '/api/matlab/simulate' ? 'simulate' : request.url === '/api/matlab/analyze' ? 'analyze' : null;
     if (!operation || request.method !== 'POST') return json(response, 404, { error: 'Unknown endpoint.' });
     if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') return json(response, 415, { error: 'Send application/json.' });
     if (busy) return json(response, 409, { error: 'MATLAB is already running an operation. Wait for it to finish.' });
@@ -117,10 +127,10 @@ export function createBridge(options = {}) {
     busy = true;
     try {
       let input;
-      try { const value = await body(request); input = operation === 'simulate' ? validateMatlabRequest(value) : {}; }
+      try { const value = await body(request); input = operation === 'simulate' ? validateMatlabRequest(value) : operation === 'analyze' ? validateMatlabAnalysisRequest(value) : {}; }
       catch (error) { json(response, 400, { error: error.message }); return; }
       const result = await run(operation, input);
-      json(response, 200, operation === 'simulate' ? validateMatlabResult(result) : result);
+      json(response, 200, operation === 'simulate' ? validateMatlabResult(result) : operation === 'analyze' ? validateMatlabAnalysis(result) : result);
     } catch (error) { json(response, 503, { error: error.message }); }
     finally { busy = false; }
   });
