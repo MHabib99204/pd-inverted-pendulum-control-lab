@@ -12,6 +12,17 @@ model and produces numerical results and native control-analysis plots. The
 current pendulum lab is complete within the scope described here; the planned
 bonus project will use a separate system model.
 
+## Illustrated diagrams
+
+The [diagram guide](docs/diagrams/README.md) includes the system geometry and
+forces, closed-loop PD feedback, expanded controller/plant, and MATLAB Online
+workflow. Use the [four-page PDF](docs/diagrams/pendulum-project-diagrams.pdf) as
+a handout or the individual SVG/PNG figures in a presentation.
+
+![System geometry and equivalent force diagram](docs/diagrams/system-and-forces.svg)
+
+![Closed-loop PD block diagram](docs/diagrams/pd-feedback-loop.svg)
+
 ## What a viewer can explore
 
 - Drag the mass or rod to change the pendulum angle. While held, angular velocity

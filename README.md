@@ -14,6 +14,9 @@ report, and the later targeted Simulink rerun also passed. See
 
 - [Project overview and presentation walkthrough](PROJECT_OVERVIEW.md): purpose,
   features, model, analysis options and a suggested demonstration.
+- [System and block diagrams](docs/diagrams/README.md): pendulum geometry and
+  forces, PD feedback, expanded controller/plant, and the Online workflow;
+  available as SVG, PNG and a four-page PDF.
 - [MATLAB Online user guide](matlab-online/README.md): setup, repeated runs and
   troubleshooting.
 - [MATLAB/Simulink model guide](matlab-simulink/README.md): equations, scripts and
