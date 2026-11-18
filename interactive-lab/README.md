@@ -2,6 +2,11 @@
 
 This browser simulation provides a qualitative, real-time view of the same linearized inverted-pendulum plant and PD controller used by the MATLAB/Simulink model.
 
+See the [project overview](../PROJECT_OVERVIEW.md) for a presentation walkthrough.
+The current pendulum lab is complete within its documented scope; the
+[verification report](../verification/matlab-online-2026-11-18.md) records the
+seven passing native MATLAB tests and successful targeted Simulink rerun.
+
 ## Run locally
 
 ```bash
@@ -41,13 +46,15 @@ Close it with the Close button, Escape, or a click outside the popup. Playback
 keeps its current running/paused state. On a narrow screen, scroll the diagram
 sideways to see the complete loop.
 
-## Connect installed MATLAB on Windows
+## Run calculations in MATLAB Online
 
 The app now defaults to **MATLAB Online · file transfer**. Use `pnpm export:online`
 for a self-contained browser app and the uploadable MATLAB scripts; see
 [MATLAB Online instructions](../matlab-online/README.md). Its buttons download
 captured jobs, which run in your signed-in Online session. Load the exported
 result to view the analysis or optionally replay the logged simulation.
+
+## Optional connection to installed MATLAB on Windows
 
 For the original desktop connection, select **MATLAB environment → Desktop
 MATLAB · local bridge** in the diagram popup, then follow the steps below.

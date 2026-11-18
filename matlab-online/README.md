@@ -4,6 +4,12 @@ This workflow runs the real model and analyses in your own MATLAB Online session
 The interactive lab defaults to **MATLAB Online · file transfer**. No Windows
 MATLAB installation, local Node bridge, CMD window or localhost URL is needed.
 
+The current Online workflow has been exercised successfully: the user confirmed
+simulation and all four analyses, the supplied native report contains seven
+passing MATLAB tests, and a later targeted Simulink rerun also passed. See the
+[verification report](../verification/matlab-online-2026-11-18.md) for evidence
+and the [project overview](../PROJECT_OVERVIEW.md) for a presentation walkthrough.
+
 The app downloads a job containing captured settings. You upload it to MATLAB
 Drive and run the supplied MATLAB function. Load its result file back into the
 lab to view the plot/table or replay the simulated motion. Downloading a job does
@@ -91,7 +97,7 @@ refuses to overwrite an open model and its unsaved changes.
 The original desktop bridge remains available under **Desktop MATLAB · local
 bridge** if needed. Its setup is separate from MATLAB Online.
 
-## Build and verify
+## Build the exported app
 
 From the source repository:
 
@@ -103,13 +109,42 @@ pnpm export:online
 The resulting `release/matlab-online-lab` is self-contained. No npm/Node install
 is needed by someone using the exported app.
 
-In MATLAB Online, from the `matlab-simulink` folder:
+## Repeat the native tests safely
+
+In MATLAB Online, from the supplied `matlab-simulink` folder, prepare the model
+session before testing. If the pendulum model has unsaved changes, this code
+stops: save them in Simulink and rerun the commands. It closes only the named,
+saved model, leaving other models alone.
 
 ```matlab
+model = 'pd_inverted_pendulum_closed_loop';
+if bdIsLoaded(model)
+    assert(strcmp(get_param(model, 'Dirty'), 'off'), ...
+        'Save your pendulum model changes first, then rerun these commands.');
+    close_system(model, 0);
+end
 results = runtests({'tests/test_lab_bridge.m', 'tests/test_lab_analysis.m', 'tests/test_lab_online.m'});
 table(results)
+assert(~isempty(results) && all([results.Passed]), ...
+    'Some MATLAB tests failed or were skipped.');
 ```
 
-The cloud coding environment does not have MATLAB or access to the user's
-signed-in MATLAB Online tab. Contract and browser tests use explicit fixtures;
-actual Online execution and product availability must be checked in that session.
+The expected result for the supplied suite with the required licensed products
+is **7 passed, 0 failed, 0 incomplete**. Contract/browser fixture checks in the
+coding environment are separate from these actual MATLAB tests.
+
+### If MATLAB reports `PendulumLab:ModelLoaded`
+
+The simulation adapter protects a model that is already loaded from being
+replaced. Save any edits, then use the guarded preparation above. To rerun only
+the previously blocked simulation test, replace the `runtests` call with:
+
+```matlab
+bridgeResult = runtests('tests/test_lab_bridge.m');
+table(bridgeResult)
+assert(~isempty(bridgeResult) && all([bridgeResult.Passed]), ...
+    'The Simulink test failed or was skipped.');
+```
+
+The successful targeted rerun supplied by the user reports **1 passed, 0 failed,
+0 incomplete** in **3.7100 seconds**. No code change was required for that rerun.

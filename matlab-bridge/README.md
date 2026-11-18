@@ -121,14 +121,25 @@ has undefined Bode phase and no nontrivial root locus; these cases are explicit.
 The Routh implementation handles zero rows, simple origin poles and the double
 origin pole (angle drift in this state model) without classifying them as stable.
 
-## Verification and its limit
+## Verification
+
+The shared MATLAB scripts have now been exercised in MATLAB Online. The supplied
+native CSV reports **7 passed, 0 failed, 0 incomplete**; a later targeted Simulink
+rerun also reports **1 passed, 0 failed, 0 incomplete**. The user previously
+confirmed a real Windows bridge simulation returned a response graph and replay
+button. See the [verification report](../verification/matlab-online-2026-11-18.md)
+for the evidence and inspection limits. The full native suite's recorded execution
+was in Online; it does not establish that every Windows installation is compatible.
 
 The Node/API and browser tests use explicitly labeled **test fixtures** because
 the cloud environment has no MATLAB installation. They verify transport,
 validation, error handling, result plotting and replay; they do not verify that
 MATLAB compiled or executed the model.
 
-On the licensed Windows installation, run this actual Simulink regression:
+To verify a licensed Windows installation in an existing MATLAB session, save and close the
+pendulum model. Use the [guarded preparation](../matlab-online/README.md#repeat-the-native-tests-safely)
+to stop if it has unsaved changes; otherwise `PendulumLab:ModelLoaded` protects it
+from replacement.
 
 ```matlab
 cd matlab-simulink
@@ -141,5 +152,5 @@ table(analysisResults)
 The simulation test compares regulation and angular velocity with the analytical
 solution. The analysis tests check actual native PNG exports, proportional-only
 and zero controllers, plus stable, unstable and boundary-case Routh tables.
-The new analysis scripts still need execution on the licensed Windows installation;
-cloud fixture tests cannot substitute for that validation.
+These instructions allow a separate check of a desktop installation. Cloud
+fixture tests and the supplied native Online test results are distinct evidence.

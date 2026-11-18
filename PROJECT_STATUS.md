@@ -9,6 +9,10 @@ Online importer contract. See [the inspection report](verification/matlab-online
 and [native test CSV](verification/matlab-online-2026-11-18.csv).
 
 The migration and covered regression cases are verified by this supplied evidence.
+The current pendulum lab is complete within the model scope below. A later
+user-supplied MATLAB Online screenshot confirms the targeted Simulink test rerun:
+1 passed, 0 failed, 0 incomplete, in 3.7100 seconds. The preceding loaded-model
+precondition error did not recur in that successful run.
 The cloud's 30 automated tests and Online ZIP checks also pass. The original desktop
 bridge remains available as an optional mode. Detailed saved-run samples and
 per-analysis plots were not directly inspected; see the scope limits below.
@@ -77,8 +81,21 @@ PNG exports, proportional-only/zero controllers, the Online round trip and unkno
 operation rejection. See `verification/` for the report and original CSV.
 
 The user also reports successful simulation and all four analysis operations in
-their Online workflow. The browser available to this coding environment still
-shows sign-in; verification here used the uploaded evidence instead.
+their Online workflow. Verification recorded here is based on uploaded files and
+the user's supplied MATLAB output/screenshots, rather than a MATLAB execution
+performed inside the cloud coding environment.
+
+### Subsequent Simulink rerun
+
+After the passing CSV was supplied, a repeat run reported
+`PendulumLab:ModelLoaded` in `testActualSimulinkRegulation`. The adapter deliberately
+refuses to replace a model that is already loaded, protecting its unsaved changes.
+The final user-supplied screenshot of `bridgeResult` reports
+`test_lab_bridge/testActualSimulinkRegulation`: **1 passed, 0 failed,
+0 incomplete**, duration **3.7100 seconds**. This is a separate targeted rerun;
+the original seven-test CSV and its timings remain unchanged. No runtime code
+change was required. See the [Online guide](matlab-online/README.md#repeat-the-native-tests-safely)
+for safe test preparation.
 
 ## Inspection limits and optional deeper verification
 
@@ -90,13 +107,9 @@ compared sample by sample. Supplying plain CSV logs or the Online runner's simul
 `.result.json` would enable that additional comparison. No code defect was found
 from the supplied evidence, and no runtime change was needed.
 
-The native suite can be repeated in MATLAB Online from the `matlab-simulink` folder:
-
-```matlab
-results = runtests('tests');
-table(results)
-assert(~isempty(results) && all([results.Passed]), 'Some MATLAB tests failed or were skipped.')
-```
+The native suite can be repeated from the `matlab-simulink` folder using the
+[Online guide's guarded preparation and test commands](matlab-online/README.md#repeat-the-native-tests-safely).
+That preparation stops if the loaded pendulum model has unsaved changes.
 
 Passing the suite verifies its covered cases; it does not certify every possible
 parameter combination, browser or future bonus model.
