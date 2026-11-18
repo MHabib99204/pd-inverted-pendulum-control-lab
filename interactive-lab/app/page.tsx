@@ -169,28 +169,58 @@ export default function Home() {
         };
         const drawTrace = (x: number, y: number, w: number, h: number) => {
           const s = simulationRef.current; const history = s.history;
+          p.push();
           roundedRect(x, y, w, h, 12, '#111b2c', '#263653');
-          p.noFill(); p.stroke('#263653'); p.strokeWeight(1);
-          for (let i = 1; i < 4; i += 1) p.line(x + 12, y + (h * i) / 4, x + w - 12, y + (h * i) / 4);
-          p.fill('#aebbd0'); p.noStroke(); p.textSize(12); p.text('θ(t) and r(t) · last 12 s', x + 14, y + 20);
-          if (history.length < 2) return;
-          const maxAngle = Math.max(0.12, ...history.map((v) => Math.abs(v.theta)), ...history.map((v) => Math.abs(v.r)));
-          const start = s.t - 12;
-          const mapX = (time: number) => x + 12 + ((time - start) / 12) * (w - 24);
-          const mapY = (angle: number) => y + h / 2 - (angle / maxAngle) * (h * 0.38);
-          p.stroke('#5de1c1'); p.strokeWeight(2.3); p.noFill(); p.beginShape(); history.forEach((v) => p.vertex(mapX(v.t), mapY(v.theta))); p.endShape();
-          p.stroke('#ffb35c'); p.strokeWeight(1.5); setLineDash([6, 5]); p.beginShape(); history.forEach((v) => p.vertex(mapX(v.t), mapY(v.r))); p.endShape(); setLineDash([]);
+          const left = x + 62, right = x + w - 16, top = y + 56, bottom = y + h - 43;
+          const maxAngle = 1.1 * Math.max(0.12, ...history.map((v) => Math.abs(v.theta)), ...history.map((v) => Math.abs(v.r)));
+          const start = Math.max(0, s.t - 12), end = Math.max(12, s.t);
+          const mapX = (time: number) => left + ((time - start) / (end - start)) * (right - left);
+          const mapY = (angle: number) => (top + bottom) / 2 - (angle / maxAngle) * (bottom - top) / 2;
+          p.noStroke(); p.fill('#d7e2ef'); p.textSize(12); p.textAlign(p.LEFT, p.BASELINE);
+          p.text('Angle and reference', x + 14, y + 19);
+          p.stroke('#5de1c1'); p.strokeWeight(2); p.line(x + 14, y + 35, x + 33, y + 35);
+          p.noStroke(); p.fill('#5de1c1'); p.textSize(11); p.text('θ(t)', x + 39, y + 39);
+          p.stroke('#ffb35c'); setLineDash([5, 4]); p.line(x + 99, y + 35, x + 118, y + 35); setLineDash([]);
+          p.noStroke(); p.fill('#ffb35c'); p.text('r(t)', x + 124, y + 39);
+          p.stroke('#354762'); p.strokeWeight(1); p.noFill(); p.rect(left, top, right - left, bottom - top);
+          p.line(left, mapY(0), right, mapY(0));
+          p.noStroke(); p.fill('#aebbd0'); p.textSize(10); p.textAlign(p.RIGHT, p.CENTER);
+          [maxAngle, 0, -maxAngle].forEach(value => p.text(Number(value.toPrecision(2)).toString(), left - 7, mapY(value)));
+          p.textAlign(p.CENTER, p.TOP);
+          [start, (start + end) / 2, end].forEach(time => p.text(time.toFixed(1), mapX(time), bottom + 5));
+          p.fill('#d7e2ef'); p.textSize(12); p.textAlign(p.CENTER, p.CENTER);
+          p.text('Time t (s)', (left + right) / 2, y + h - 12);
+          p.push(); p.translate(x + 15, (top + bottom) / 2); p.rotate(-p.HALF_PI); p.text('θ, r (rad)', 0, 0); p.pop();
+          if (history.length >= 2) {
+            p.stroke('#5de1c1'); p.strokeWeight(2.3); p.noFill(); p.beginShape(); history.forEach((v) => p.vertex(mapX(v.t), mapY(v.theta))); p.endShape();
+            p.stroke('#ffb35c'); p.strokeWeight(1.5); setLineDash([6, 5]); p.beginShape(); history.forEach((v) => p.vertex(mapX(v.t), mapY(v.r))); p.endShape(); setLineDash([]);
+          }
+          p.pop();
         };
         const drawPhase = (x: number, y: number, w: number, h: number) => {
           const history = simulationRef.current.history;
+          p.push();
           roundedRect(x, y, w, h, 12, '#111b2c', '#263653');
-          p.stroke('#263653'); p.strokeWeight(1); p.line(x + w / 2, y + 28, x + w / 2, y + h - 12); p.line(x + 12, y + h / 2 + 8, x + w - 12, y + h / 2 + 8);
-          p.fill('#aebbd0'); p.noStroke(); p.textSize(12); p.text('phase portrait · θ vs θ̇', x + 14, y + 20);
-          if (history.length < 2) return;
-          const thetaScale = Math.max(0.12, ...history.map((v) => Math.abs(v.theta)));
-          const omegaScale = Math.max(0.2, ...history.map((v) => Math.abs(v.omega)));
-          p.stroke('#8ca8ff'); p.strokeWeight(2); p.noFill(); p.beginShape();
-          history.forEach((v) => p.vertex(x + w / 2 + (v.theta / thetaScale) * w * 0.42, y + h / 2 + 8 - (v.omega / omegaScale) * h * 0.35)); p.endShape();
+          const left = x + 62, right = x + w - 16, top = y + 38, bottom = y + h - 43;
+          const thetaScale = 1.1 * Math.max(0.12, ...history.map((v) => Math.abs(v.theta)));
+          const omegaScale = 1.1 * Math.max(0.2, ...history.map((v) => Math.abs(v.omega)));
+          const mapX = (theta: number) => (left + right) / 2 + theta / thetaScale * (right - left) / 2;
+          const mapY = (omega: number) => (top + bottom) / 2 - omega / omegaScale * (bottom - top) / 2;
+          p.noStroke(); p.fill('#d7e2ef'); p.textSize(12); p.textAlign(p.LEFT, p.BASELINE); p.text('Phase portrait', x + 14, y + 20);
+          p.stroke('#354762'); p.strokeWeight(1); p.noFill(); p.rect(left, top, right - left, bottom - top);
+          p.line(mapX(0), top, mapX(0), bottom); p.line(left, mapY(0), right, mapY(0));
+          p.noStroke(); p.fill('#aebbd0'); p.textSize(10); p.textAlign(p.RIGHT, p.CENTER);
+          [omegaScale, 0, -omegaScale].forEach(value => p.text(Number(value.toPrecision(2)).toString(), left - 7, mapY(value)));
+          p.textAlign(p.CENTER, p.TOP);
+          [-thetaScale, 0, thetaScale].forEach(value => p.text(Number(value.toPrecision(2)).toString(), mapX(value), bottom + 5));
+          p.fill('#d7e2ef'); p.textSize(12); p.textAlign(p.CENTER, p.CENTER);
+          p.text('Angle θ (rad)', (left + right) / 2, y + h - 12);
+          p.push(); p.translate(x + 15, (top + bottom) / 2); p.rotate(-p.HALF_PI); p.text('ω = θ̇ (rad/s)', 0, 0); p.pop();
+          if (history.length >= 2) {
+            p.stroke('#8ca8ff'); p.strokeWeight(2); p.noFill(); p.beginShape();
+            history.forEach((v) => p.vertex(mapX(v.theta), mapY(v.omega))); p.endShape();
+          }
+          p.pop();
         };
 
         p.setup = () => {

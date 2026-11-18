@@ -10,6 +10,11 @@ export default function MatlabAnalysisView({ result, sourceLabel }: { result: Ma
   const [expanded, setExpanded] = useState(false);
   const q = result.parameters, rh = result.routh;
   const image = result.image ? `data:image/png;base64,${result.image.base64}` : null;
+  const axes = result.analysis === 'bode'
+    ? { x: 'Angular frequency ω (rad/s, logarithmic)', y: 'Gain magnitude (dB) — upper plot; Phase (°) — lower plot' }
+    : result.analysis === 'nyquist'
+      ? { x: 'Real part Re[L(jω)]', y: 'Imaginary part Im[L(jω)]' }
+      : { x: 'Real part σ = Re(s) (1/s)', y: 'Imaginary part ω = Im(s) (rad/s)' };
   const stability = rh.status === 'stable' ? 'Asymptotically stable' : rh.status === 'marginal' ? 'Marginal / boundary' : 'Unstable';
   return (
     <section className="matlab-analysis-result" aria-label="MATLAB analysis result">
@@ -18,6 +23,10 @@ export default function MatlabAnalysisView({ result, sourceLabel }: { result: Ma
       <p className="analysis-axis-guide">{result.axisDescription}</p>
       {image && <>
         <div className="analysis-plot-actions"><button type="button" aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Fit plot to window' : 'Full-size plot'}</button><a href={image} download={`pendulum-${result.analysis}.png`}>Download MATLAB plot</a></div>
+        <dl className="plot-axis-key" aria-label="Plot axis directions and units">
+          <div><dt>Horizontal (x) →</dt><dd>{axes.x}</dd></div>
+          <div><dt>Vertical (y) ↑</dt><dd>{axes.y}</dd></div>
+        </dl>
         <div className={`analysis-image-shell ${expanded ? 'analysis-image-expanded' : ''}`} tabIndex={0} aria-label="Scrollable MATLAB plot">
           {/* eslint-disable-next-line @next/next/no-img-element -- Display MATLAB's exported PNG directly, including in the portable offline bundle. */}
           <img src={image} alt={result.title} />

@@ -53,6 +53,7 @@ per-analysis plots were not directly inspected; see the scope limits below.
 | Chromium simulation/replay flow | Passed with explicit test fixtures: transport, returned plot, logged state/force replay, pause/speed/end/restart, drag and return to browser mode. |
 | MATLAB Online browser flow | Passed with explicit fixtures: six job downloads, toolbox/simulation/all analysis imports, snapshot/range matching, malformed/wrong/oversized file rejection, replay, reload recovery, desktop/mobile layouts and zero backend API requests. |
 | Browser JavaScript page errors | None in those checks. |
+| Graph axis labels (2026-11-18) | Verified actual live-canvas horizontal/vertical label placement, units and tick scales; returned response and Bode/Nyquist/root-locus axis guides checked with explicit imports on desktop/tablet/mobile. Labels remain present after reset with empty history; graph clicks preserve the simulation state. No page errors. |
 | Missing MATLAB | Actual packaged bridge reports the missing installation without fabricating results. |
 | Locked temporary folder | Regression tests preserve successful toolbox results and real MATLAB/validation errors; the API remains available for subsequent requests. |
 | MATLAB Online ZIP | Archive integrity and byte-for-byte packaged file contents verified; no Windows launcher or Node server is required. |

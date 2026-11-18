@@ -89,7 +89,14 @@ button:disabled { opacity:.55; cursor:wait; transform:none; }
 .matlab-progress { min-height:20px; }
 .matlab-result { margin-top:16px; border-top:1px solid var(--line); padding-top:16px; }
 .matlab-result h4 { margin:0; color:var(--mint); font-size:14px; font-weight:500; }
-.matlab-response { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:8px; background:#08111f; margin:12px 0; }
+.matlab-response-shell { overflow-x:auto; margin:12px 0; border:1px solid var(--line); border-radius:8px; background:#08111f; }
+.matlab-response { display:block; width:100%; min-width:520px; height:auto; }
+.matlab-response-shell:focus-visible { outline:2px solid var(--mint); outline-offset:3px; }
+.plot-axis-key { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:12px 0; }
+.plot-axis-key>div { min-width:0; padding:12px; border:1px solid var(--line); border-radius:8px; background:#08111f; }
+.plot-axis-key dt { color:var(--mint); font-size:12px; font-weight:600; margin-bottom:6px; }
+.plot-axis-key dd { color:var(--ink); font-size:13px; line-height:1.6; margin:0; overflow-wrap:anywhere; }
+@media (max-width:720px) { .plot-axis-key { grid-template-columns:1fr; } }
 .simulation-source { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:12px 2px; color:var(--muted); font-size:12px; }
 .simulation-source button { font-size:12px; min-height:30px; }
 .matlab-analysis-controls { margin:18px 0 0; padding:16px; border:1px solid var(--line); border-radius:10px; }

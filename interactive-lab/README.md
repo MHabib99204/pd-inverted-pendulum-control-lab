@@ -18,6 +18,26 @@ Open the local URL shown in the terminal. Use the controls to change the plant a
 
 The visualization is intended for intuition and teaching. Use the MATLAB/Simulink implementation for formal numerical analysis and verification.
 
+## Reading the graph axes
+
+Axis names sit beside their respective axes, with units; series legends are
+separate from axis labels. The live plots also show numerical scale values.
+
+| Graph | Horizontal axis (x) | Vertical axis (y) |
+| --- | --- | --- |
+| Live angle/reference trace | Time t (s), showing the latest 12 seconds after the initial window | Angle θ and reference r (rad) |
+| Live phase portrait | Angle θ (rad) | Angular velocity ω = θ̇ (rad/s) |
+| Returned MATLAB/Simulink time response | Time t (s) | Angle θ and reference r (rad) |
+| Bode | Logarithmic angular frequency ω (rad/s) | Gain magnitude (dB) above; phase (degrees) below |
+| Nyquist | Real part Re[L(jω)] | Imaginary part Im[L(jω)] |
+| Root locus | Real part σ = Re(s) (1/s) | Imaginary part ω = Im(s) (rad/s) |
+
+The MATLAB analysis view adds a visible Horizontal (x) / Vertical (y) key above
+the returned image, including when loading an existing result file. On narrow
+screens the returned time-response plot can be scrolled horizontally to keep its
+axis labels readable. These display changes do not change the simulation,
+MATLAB calculations or result-file format.
+
 The local app runs without `.openai/hosting.json`. When that optional file exists,
 the existing Sites/Cloudflare publishing integration is enabled. Malformed hosting
 configuration still reports an error.
