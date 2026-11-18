@@ -10,7 +10,10 @@
     "build": "vinext build",
     "start": "vinext start",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs ../matlab-bridge/tests/*.test.mjs",
+    "export:matlab": "node scripts/export-matlab-lab.mjs",
+    "export:online": "node scripts/export-matlab-lab.mjs --online",
+    "matlab:bridge": "node --experimental-strip-types ../matlab-bridge/server.mjs --app ../release/matlab-lab/index.html"
   },
   "dependencies": {
     "next": "16.2.6",

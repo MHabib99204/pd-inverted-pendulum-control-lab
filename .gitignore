@@ -5,17 +5,24 @@ interactive-lab/.vinext/
 interactive-lab/dist/
 interactive-lab/.wrangler/
 interactive-lab/.env*
+interactive-lab/*.tsbuildinfo
 
 # Local publishing metadata
 interactive-lab/.openai/
+
+# Generated portable releases and temporary build entries
+release/
+interactive-lab/.matlab-export-*/
 
 # MATLAB/Simulink generated caches
 *.slxc
 slprj/
 *.autosave
 *.asv
+matlab-simulink/online-results/
 
 # Editor and operating-system files
 .DS_Store
 Thumbs.db
 *.swp
+

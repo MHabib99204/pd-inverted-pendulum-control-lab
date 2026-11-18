@@ -5,6 +5,7 @@ import type p5 from 'p5';
 import { controller, integrateState, type Parameters, type SimulationState } from '../lib/simulation';
 import { hitsPendulum, MAX_DISPLAY_ANGLE, pendulumGeometry } from '../lib/pendulum-geometry';
 import SystemDiagram from './components/SystemDiagram';
+import { sampleMatlabResult, type MatlabResult } from '../lib/matlab-contract';
 
 type Snapshot = { t: number; theta: number; omega: number; error: number; control: number; disturbance: number; totalForce: number };
 
@@ -48,34 +49,58 @@ export default function Home() {
   const p5Ref = useRef<{ remove: () => void } | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const matlabReplayRef = useRef<MatlabResult | null>(null);
 
   const [params, setParams] = useState(DEFAULTS);
   const [snapshot, setSnapshot] = useState(INITIAL_SNAPSHOT);
   const [running, setRunning] = useState(true);
   const [recording, setRecording] = useState(false);
+  const [simulationSource, setSimulationSource] = useState<'browser' | 'matlab'>('browser');
 
   useEffect(() => { paramsRef.current = params; }, [params]);
   const poles = useMemo(() => calculatePoles(params), [params]);
   const smallAngle = Math.abs(snapshot.theta) <= 0.35;
 
-  const updateParameter = useCallback((key: keyof Parameters, value: number) => {
-    setParams((current) => ({ ...current, [key]: value }));
+  const resumeBrowser = useCallback(() => {
+    matlabReplayRef.current = null;
+    setSimulationSource('browser');
   }, []);
 
+  const replayMatlab = useCallback((result: MatlabResult) => {
+    const first = result.samples[0];
+    const next = { ...paramsRef.current, ...result.parameters };
+    paramsRef.current = next; setParams(next);
+    matlabReplayRef.current = result;
+    Object.assign(simulationRef.current, { t: 0, theta: first.theta, omega: first.omega, running: true, pulse: 0, pulseEndsAt: 0, accumulator: 0, appliedReference: next.reference, history: [] });
+    setRunning(true); setSimulationSource('matlab');
+    requestAnimationFrame(() => sketchHostRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, []);
+
+  const updateParameter = useCallback((key: keyof Parameters, value: number) => {
+    if (key !== 'speed') resumeBrowser();
+    setParams((current) => ({ ...current, [key]: value }));
+  }, [resumeBrowser]);
+
   const toggleRunning = useCallback(() => {
+    if (matlabReplayRef.current && simulationRef.current.t >= matlabReplayRef.current.duration) {
+      const first = matlabReplayRef.current.samples[0];
+      Object.assign(simulationRef.current, { t: 0, theta: first.theta, omega: first.omega, accumulator: 0, history: [] });
+    }
     simulationRef.current.running = !simulationRef.current.running;
     setRunning(simulationRef.current.running);
   }, []);
 
   const resetSimulation = useCallback(() => {
+    resumeBrowser();
     Object.assign(simulationRef.current, { t: 0, theta: 0.1, omega: 0, pulse: 0, pulseEndsAt: 0, accumulator: 0, appliedReference: paramsRef.current.reference, history: [] });
     setSnapshot(INITIAL_SNAPSHOT);
-  }, []);
+  }, [resumeBrowser]);
 
   const kick = useCallback((force: number) => {
+    resumeBrowser();
     simulationRef.current.pulse = force;
     simulationRef.current.pulseEndsAt = simulationRef.current.t + 0.22;
-  }, []);
+  }, [resumeBrowser]);
 
   const toggleRecording = useCallback(() => {
     if (recording && recorderRef.current) {
@@ -144,28 +169,58 @@ export default function Home() {
         };
         const drawTrace = (x: number, y: number, w: number, h: number) => {
           const s = simulationRef.current; const history = s.history;
+          p.push();
           roundedRect(x, y, w, h, 12, '#111b2c', '#263653');
-          p.noFill(); p.stroke('#263653'); p.strokeWeight(1);
-          for (let i = 1; i < 4; i += 1) p.line(x + 12, y + (h * i) / 4, x + w - 12, y + (h * i) / 4);
-          p.fill('#aebbd0'); p.noStroke(); p.textSize(12); p.text('θ(t) and r(t) · last 12 s', x + 14, y + 20);
-          if (history.length < 2) return;
-          const maxAngle = Math.max(0.12, ...history.map((v) => Math.abs(v.theta)), ...history.map((v) => Math.abs(v.r)));
-          const start = s.t - 12;
-          const mapX = (time: number) => x + 12 + ((time - start) / 12) * (w - 24);
-          const mapY = (angle: number) => y + h / 2 - (angle / maxAngle) * (h * 0.38);
-          p.stroke('#5de1c1'); p.strokeWeight(2.3); p.noFill(); p.beginShape(); history.forEach((v) => p.vertex(mapX(v.t), mapY(v.theta))); p.endShape();
-          p.stroke('#ffb35c'); p.strokeWeight(1.5); setLineDash([6, 5]); p.beginShape(); history.forEach((v) => p.vertex(mapX(v.t), mapY(v.r))); p.endShape(); setLineDash([]);
+          const left = x + 62, right = x + w - 16, top = y + 56, bottom = y + h - 43;
+          const maxAngle = 1.1 * Math.max(0.12, ...history.map((v) => Math.abs(v.theta)), ...history.map((v) => Math.abs(v.r)));
+          const start = Math.max(0, s.t - 12), end = Math.max(12, s.t);
+          const mapX = (time: number) => left + ((time - start) / (end - start)) * (right - left);
+          const mapY = (angle: number) => (top + bottom) / 2 - (angle / maxAngle) * (bottom - top) / 2;
+          p.noStroke(); p.fill('#d7e2ef'); p.textSize(12); p.textAlign(p.LEFT, p.BASELINE);
+          p.text('Angle and reference', x + 14, y + 19);
+          p.stroke('#5de1c1'); p.strokeWeight(2); p.line(x + 14, y + 35, x + 33, y + 35);
+          p.noStroke(); p.fill('#5de1c1'); p.textSize(11); p.text('θ(t)', x + 39, y + 39);
+          p.stroke('#ffb35c'); setLineDash([5, 4]); p.line(x + 99, y + 35, x + 118, y + 35); setLineDash([]);
+          p.noStroke(); p.fill('#ffb35c'); p.text('r(t)', x + 124, y + 39);
+          p.stroke('#354762'); p.strokeWeight(1); p.noFill(); p.rect(left, top, right - left, bottom - top);
+          p.line(left, mapY(0), right, mapY(0));
+          p.noStroke(); p.fill('#aebbd0'); p.textSize(10); p.textAlign(p.RIGHT, p.CENTER);
+          [maxAngle, 0, -maxAngle].forEach(value => p.text(Number(value.toPrecision(2)).toString(), left - 7, mapY(value)));
+          p.textAlign(p.CENTER, p.TOP);
+          [start, (start + end) / 2, end].forEach(time => p.text(time.toFixed(1), mapX(time), bottom + 5));
+          p.fill('#d7e2ef'); p.textSize(12); p.textAlign(p.CENTER, p.CENTER);
+          p.text('Time t (s)', (left + right) / 2, y + h - 12);
+          p.push(); p.translate(x + 15, (top + bottom) / 2); p.rotate(-p.HALF_PI); p.text('θ, r (rad)', 0, 0); p.pop();
+          if (history.length >= 2) {
+            p.stroke('#5de1c1'); p.strokeWeight(2.3); p.noFill(); p.beginShape(); history.forEach((v) => p.vertex(mapX(v.t), mapY(v.theta))); p.endShape();
+            p.stroke('#ffb35c'); p.strokeWeight(1.5); setLineDash([6, 5]); p.beginShape(); history.forEach((v) => p.vertex(mapX(v.t), mapY(v.r))); p.endShape(); setLineDash([]);
+          }
+          p.pop();
         };
         const drawPhase = (x: number, y: number, w: number, h: number) => {
           const history = simulationRef.current.history;
+          p.push();
           roundedRect(x, y, w, h, 12, '#111b2c', '#263653');
-          p.stroke('#263653'); p.strokeWeight(1); p.line(x + w / 2, y + 28, x + w / 2, y + h - 12); p.line(x + 12, y + h / 2 + 8, x + w - 12, y + h / 2 + 8);
-          p.fill('#aebbd0'); p.noStroke(); p.textSize(12); p.text('phase portrait · θ vs θ̇', x + 14, y + 20);
-          if (history.length < 2) return;
-          const thetaScale = Math.max(0.12, ...history.map((v) => Math.abs(v.theta)));
-          const omegaScale = Math.max(0.2, ...history.map((v) => Math.abs(v.omega)));
-          p.stroke('#8ca8ff'); p.strokeWeight(2); p.noFill(); p.beginShape();
-          history.forEach((v) => p.vertex(x + w / 2 + (v.theta / thetaScale) * w * 0.42, y + h / 2 + 8 - (v.omega / omegaScale) * h * 0.35)); p.endShape();
+          const left = x + 62, right = x + w - 16, top = y + 38, bottom = y + h - 43;
+          const thetaScale = 1.1 * Math.max(0.12, ...history.map((v) => Math.abs(v.theta)));
+          const omegaScale = 1.1 * Math.max(0.2, ...history.map((v) => Math.abs(v.omega)));
+          const mapX = (theta: number) => (left + right) / 2 + theta / thetaScale * (right - left) / 2;
+          const mapY = (omega: number) => (top + bottom) / 2 - omega / omegaScale * (bottom - top) / 2;
+          p.noStroke(); p.fill('#d7e2ef'); p.textSize(12); p.textAlign(p.LEFT, p.BASELINE); p.text('Phase portrait', x + 14, y + 20);
+          p.stroke('#354762'); p.strokeWeight(1); p.noFill(); p.rect(left, top, right - left, bottom - top);
+          p.line(mapX(0), top, mapX(0), bottom); p.line(left, mapY(0), right, mapY(0));
+          p.noStroke(); p.fill('#aebbd0'); p.textSize(10); p.textAlign(p.RIGHT, p.CENTER);
+          [omegaScale, 0, -omegaScale].forEach(value => p.text(Number(value.toPrecision(2)).toString(), left - 7, mapY(value)));
+          p.textAlign(p.CENTER, p.TOP);
+          [-thetaScale, 0, thetaScale].forEach(value => p.text(Number(value.toPrecision(2)).toString(), mapX(value), bottom + 5));
+          p.fill('#d7e2ef'); p.textSize(12); p.textAlign(p.CENTER, p.CENTER);
+          p.text('Angle θ (rad)', (left + right) / 2, y + h - 12);
+          p.push(); p.translate(x + 15, (top + bottom) / 2); p.rotate(-p.HALF_PI); p.text('ω = θ̇ (rad/s)', 0, 0); p.pop();
+          if (history.length >= 2) {
+            p.stroke('#8ca8ff'); p.strokeWeight(2); p.noFill(); p.beginShape();
+            history.forEach((v) => p.vertex(mapX(v.theta), mapY(v.omega))); p.endShape();
+          }
+          p.pop();
         };
 
         p.setup = () => {
@@ -188,6 +243,7 @@ export default function Home() {
             if (event.button !== 0 || activePointer !== null) return;
             const point = position(event);
             if (!hitsPendulum(point, currentGeometry())) return;
+            resumeBrowser();
             activePointer = event.pointerId;
             dragging = true;
             element.style.cursor = 'grabbing';
@@ -220,12 +276,24 @@ export default function Home() {
         p.draw = () => {
           const s = simulationRef.current; const q = paramsRef.current;
           if (s.running && !dragging) {
-            s.accumulator += Math.min(p.deltaTime / 1000, 0.05) * q.speed;
-            const dt = 1 / 240;
-            while (s.accumulator >= dt) { integrate(dt); s.accumulator -= dt; }
+            const elapsed = Math.min(p.deltaTime / 1000, 0.05) * q.speed;
+            if (matlabReplayRef.current) {
+              const sample = sampleMatlabResult(matlabReplayRef.current, s.t + elapsed);
+              Object.assign(s, { t: sample.t, theta: sample.theta, omega: sample.omega });
+              if (!s.history.length || s.t - s.history[s.history.length - 1].t >= 1 / 45) {
+                s.history.push({ t: s.t, theta: s.theta, omega: s.omega, r: sample.reference, u: sample.control });
+                while (s.history.length > 2 && s.history[0].t < s.t - 12) s.history.shift();
+              }
+              if (s.t >= matlabReplayRef.current.duration) { s.running = false; setRunning(false); }
+            } else {
+              s.accumulator += elapsed;
+              const dt = 1 / 240;
+              while (s.accumulator >= dt) { integrate(dt); s.accumulator -= dt; }
+            }
           }
-          const external = q.disturbance + (s.t < s.pulseEndsAt ? s.pulse : 0);
-          const control = controller(s.theta, s.omega, q); const totalForce = control + external; const error = q.reference - s.theta;
+          const replay = matlabReplayRef.current ? sampleMatlabResult(matlabReplayRef.current, s.t) : null;
+          const external = replay?.disturbance ?? q.disturbance + (s.t < s.pulseEndsAt ? s.pulse : 0);
+          const control = replay?.control ?? controller(s.theta, s.omega, q); const totalForce = control + external; const error = q.reference - s.theta;
           if (p.millis() - lastUiUpdate > 80) {
             lastUiUpdate = p.millis(); setSnapshot({ t: s.t, theta: s.theta, omega: s.omega, error, control, disturbance: external, totalForce });
           }
@@ -266,7 +334,7 @@ export default function Home() {
     }
     mountSketch();
     return () => { cancelled = true; pointerEvents.abort(); p5Ref.current?.remove(); p5Ref.current = null; };
-  }, []);
+  }, [resumeBrowser]);
 
   return (
     <main className="lab-shell">
@@ -287,11 +355,12 @@ export default function Home() {
             <div><span>external d</span><strong>{formatSigned(snapshot.disturbance)} N</strong></div>
             <div><span>model region</span><strong className={smallAngle ? 'good-value' : 'warn-value'}>{smallAngle ? 'small angle' : 'outside range'}</strong></div>
           </div>
+          <div className="simulation-source"><span>{simulationSource === 'matlab' ? 'Source: MATLAB/Simulink result replay' : 'Source: browser simulation'}</span>{simulationSource === 'matlab' && <button type="button" onClick={resumeBrowser}>Return to browser simulation</button>}</div>
         </div>
 
         <aside className="control-panel">
           <div className="control-actions"><button type="button" className="primary-action" onClick={toggleRunning}>{running ? 'Pause simulation' : 'Resume simulation'}</button><button type="button" onClick={resetSimulation}>Reset</button></div>
-          <SystemDiagram parameters={params} />
+          <SystemDiagram parameters={params} initialState={{ theta: snapshot.theta, omega: snapshot.omega }} onReplay={replayMatlab} />
           <section className="control-section">
             <div className="section-heading"><div><span className="section-number">01</span><h2>Physical parameters</h2></div><span>change live</span></div>
             <ParameterSlider label="gravity" symbol="g" value={params.g} min={1} max={20} step={0.1} unit="m/s²" onChange={(v) => updateParameter('g', v)} />

@@ -2,8 +2,10 @@
 
 import { useId, useRef } from 'react';
 import type { Parameters } from '../../lib/simulation';
+import type { MatlabResult } from '../../lib/matlab-contract';
+import MatlabPanel from './MatlabPanel';
 
-export default function SystemDiagram({ parameters }: { parameters: Parameters }) {
+export default function SystemDiagram({ parameters, initialState, onReplay }: { parameters: Parameters; initialState: { theta: number; omega: number }; onReplay: (result: MatlabResult) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const arrow = `url(#${id}-arrow)`;
@@ -76,6 +78,7 @@ export default function SystemDiagram({ parameters }: { parameters: Parameters }
           <section><h3>Error and controller</h3><p className="diagram-formula">e = r − θ<br />u = Kp·e + Kd·ė</p><p>The measured angle returns to the negative input. Changing the reference includes the ideal derivative kick.</p></section>
           <section><h3>Pendulum dynamics</h3><p className="diagram-formula">θ̈ = (g/L)θ − (u + d)/(mL)</p><p>The negative plant input is part of this model’s sign convention. Stable gains require Kp &lt; −mg and Kd &lt; 0.</p></section>
         </div>
+        <MatlabPanel parameters={parameters} initialState={initialState} onReplay={(result) => { onReplay(result); dialog.current?.close(); }} />
         <p className="diagram-footer">Values match your current parameter settings. The simulation keeps its current playback state while this diagram is open.</p>
       </dialog>
     </>
